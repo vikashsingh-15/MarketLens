@@ -131,6 +131,21 @@ async function scanOne(stock: IStock & { _id: Types.ObjectId }) {
   )));
 }
 
+const onDemandScans = new Map<string, Promise<void>>();
+
+export async function refreshStockStrategyScreen(symbol: string) {
+  const normalizedSymbol = symbol.trim().toUpperCase();
+  const stock = await Stock.findOne({ symbol: normalizedSymbol }).lean();
+  if (!stock) return null;
+  let scan = onDemandScans.get(normalizedSymbol);
+  if (!scan) {
+    scan = scanOne(stock).finally(() => onDemandScans.delete(normalizedSymbol));
+    onDemandScans.set(normalizedSymbol, scan);
+  }
+  await scan;
+  return StrategyScreenResult.find({ stock: stock._id }).sort({ score: -1 }).lean();
+}
+
 async function selectUniverse(limit: number, symbols?: string[]) {
   if (symbols?.length) return Stock.find({ symbol: { $in: symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean) } }).limit(limit).lean();
   const recommendedIds = await Recommendation.distinct('stock');

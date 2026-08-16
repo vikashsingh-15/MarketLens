@@ -41,6 +41,8 @@ export function StockDetailsPage() {
   const [advancedLoading, setAdvancedLoading] = useState(false);
   const [advancedError, setAdvancedError] = useState('');
   const [strategyScreens, setStrategyScreens] = useState<StrategyScreenResult[]>([]);
+  const [strategyLoading, setStrategyLoading] = useState(true);
+  const [strategyError, setStrategyError] = useState('');
   const [added, setAdded] = useState(false);
   const [dateRange, setDateRange] = useState<DateRangeValue>(ALL_DATE_RANGE);
 
@@ -58,9 +60,25 @@ export function StockDetailsPage() {
   }, [symbol]);
 
   useEffect(() => {
-    api.get<StrategyScreenResult[]>(`/strategy-screens/stock/${symbol}`)
-      .then(({ data: response }) => setStrategyScreens(response))
-      .catch(() => setStrategyScreens([]));
+    let cancelled = false;
+    const loadStrategyScreens = async () => {
+      setStrategyLoading(true); setStrategyError(''); setStrategyScreens([]);
+      try {
+        const { data: saved } = await api.get<StrategyScreenResult[]>(`/strategy-screens/stock/${symbol}`);
+        if (cancelled) return;
+        setStrategyScreens(saved);
+        const newest = saved.reduce((latest, item) => Math.max(latest, new Date(item.asOf).getTime()), 0);
+        const needsRefresh = saved.length === 0 || newest < Date.now() - 24 * 60 * 60 * 1000;
+        if (needsRefresh) {
+          const { data: refreshed } = await api.post<StrategyScreenResult[]>(`/strategy-screens/stock/${symbol}/refresh`);
+          if (!cancelled) setStrategyScreens(refreshed);
+        }
+      } catch (error) {
+        if (!cancelled) setStrategyError(getApiErrorMessage(error, `Strategy screening is temporarily unavailable for ${symbol}.`));
+      } finally { if (!cancelled) setStrategyLoading(false); }
+    };
+    void loadStrategyScreens();
+    return () => { cancelled = true; };
   }, [symbol]);
 
   const loadAdvanced = async () => {
@@ -115,10 +133,13 @@ export function StockDetailsPage() {
       </section>
     </>}
 
-    {strategyScreens.length > 0 && <section className="panel stock-strategy-panel">
-      <div className="panel-heading"><div><h2>Strategy Screen Results</h2><p>Mechanical matches based on the latest saved Yahoo Finance scan</p></div><Link to="/strategy-screens">Explore all screens</Link></div>
-      <div className="stock-strategy-grid">{strategyScreens.map((screen) => <article key={screen._id}><span className={`strategy-status ${screen.status.toLowerCase()}`}>{screen.status === 'PASS' ? 'Match' : screen.status === 'NEAR' ? 'Near match' : screen.status === 'FAIL' ? 'No match' : 'Insufficient data'}</span><strong>{strategyNames[screen.strategy]}</strong><small>{screen.score}/100 score · {screen.dataCompleteness}% data coverage</small></article>)}</div>
-    </section>}
+    <section className="panel stock-strategy-panel">
+      <div className="panel-heading"><div><h2>Strategy Screen Results</h2><p>Mechanical matches based on the latest Yahoo Finance scan</p></div><div className="stock-strategy-actions">{strategyLoading && <span><i className="spinner"/>Updating this stock…</span>}<Link to="/strategy-screens">Explore all screens</Link></div></div>
+      {strategyError && <div className="inline-error">{strategyError}</div>}
+      {strategyScreens.length > 0 && <div className="stock-strategy-grid">{strategyScreens.map((screen) => <article key={screen._id}><span className={`strategy-status ${screen.status.toLowerCase()}`}>{screen.status === 'PASS' ? 'Match' : screen.status === 'NEAR' ? 'Near match' : screen.status === 'FAIL' ? 'No match' : 'Insufficient data'}</span><strong>{strategyNames[screen.strategy]}</strong><small>{screen.score}/100 score · {screen.dataCompleteness}% data coverage</small></article>)}</div>}
+      {strategyLoading && strategyScreens.length === 0 && <div className="market-data-loading"><span className="spinner"/>Running all six strategy screens for {symbol}…</div>}
+      {!strategyLoading && !strategyError && strategyScreens.length === 0 && <div className="advanced-placeholder"><p>No strategy data was returned for this stock.</p></div>}
+    </section>
 
     <section className="panel advanced-panel">
       <div className="panel-heading"><div><h2>Advanced &amp; Situational Metrics</h2><p>Fetched only when requested to keep normal stock and watchlist loading light</p></div>{!advanced && <button className="secondary-button" onClick={loadAdvanced} disabled={advancedLoading}><RefreshCw size={15} className={advancedLoading ? 'spin' : ''}/>{advancedLoading ? 'Loading…' : 'Load advanced metrics'}</button>}</div>
