@@ -1,0 +1,57 @@
+import { BarChart3, Building2, RefreshCw, ShoppingCart, TrendingDown } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ConsensusFilter, type ConsensusFilterValue } from '../components/ConsensusFilter';
+import { ALL_DATE_RANGE, DateRangeFilter, dateRangeParams, type DateRangeValue } from '../components/DateRangeFilter';
+import { HotStocksTable } from '../components/HotStocksTable';
+import { EmptyState, Loading } from '../components/Loading';
+import { RecommendationsTable } from '../components/RecommendationsTable';
+import { StatCard } from '../components/StatCard';
+import { api, getApiErrorMessage } from '../services/api';
+import type { DashboardData } from '../types';
+
+type SyncSummary = { publishers: number; feedItems: number; webItems: number; recommendationsCreated: number; duplicates: number; normalizationMisses: number; errors: number };
+
+export function DashboardPage() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState<SyncSummary | null>(null);
+  const [syncError, setSyncError] = useState('');
+  const [hotStockFilter, setHotStockFilter] = useState<ConsensusFilterValue>('ALL');
+  const [dateRange, setDateRange] = useState<DateRangeValue>(ALL_DATE_RANGE);
+
+  const loadDashboard = useCallback(async () => {
+    const response = await api.get('/dashboard', { params: dateRangeParams(dateRange) });
+    setData(response.data);
+  }, [dateRange]);
+
+  useEffect(() => {
+    void loadDashboard();
+    const timer = window.setInterval(() => void loadDashboard(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [loadDashboard]);
+
+  const scanRecommendations = async () => {
+    setSyncing(true); setSyncError(''); setSyncResult(null);
+    try {
+      const response = await api.post('/dashboard/refresh');
+      setSyncResult(response.data.summary);
+      await loadDashboard();
+    } catch (error: unknown) {
+      setSyncError(getApiErrorMessage(error, 'Recommendation scan failed. Check the backend console for details.'));
+    } finally { setSyncing(false); }
+  };
+
+  if (!data) return <Loading/>;
+  const hotStocks = (hotStockFilter === 'ALL' ? data.hotStocks : data.hotStocks.filter((stock) => stock.consensus === hotStockFilter)).slice(0, 6);
+  return <>
+    <div className="page-heading"><div><p className="eyebrow">Market overview</p><h1>Dashboard</h1><p>Validated broker recommendations extracted from financial publishers.</p></div><button className="sync-button" onClick={scanRecommendations} disabled={syncing}><RefreshCw size={16} className={syncing ? 'spin' : ''}/>{syncing ? 'Scanning sources…' : 'Scan recommendations'}</button></div>
+    <DateRangeFilter value={dateRange} onChange={setDateRange}/>
+    {syncResult && <div className="sync-status success">Scan complete: {syncResult.feedItems + syncResult.webItems} source pages checked, {syncResult.recommendationsCreated} new recommendations, {syncResult.duplicates} duplicates, {syncResult.normalizationMisses} unmatched, {syncResult.errors} errors.</div>}
+    {syncError && <div className="sync-status error">{syncError}</div>}
+    <div className="stats-grid"><StatCard label="Recommendations Today" value={data.summary.recommendationsToday} icon={BarChart3}/><StatCard label="Stocks Covered" value={data.summary.stocksCovered} icon={Building2} tone="violet"/><StatCard label="Buy Recommendations" value={data.summary.buyRecommendations} icon={ShoppingCart} tone="green"/><StatCard label="Sell Recommendations" value={data.summary.sellRecommendations} icon={TrendingDown} tone="red"/></div>
+    <section className="panel"><div className="panel-heading"><div><h2>Hot Stocks</h2><p>Most widely covered by unique brokers</p></div><div className="panel-actions"><ConsensusFilter value={hotStockFilter} onChange={setHotStockFilter}/><Link to="/hot-stocks">View all →</Link></div></div>{hotStocks.length ? <HotStocksTable stocks={hotStocks} compact/> : <EmptyState>{`No ${hotStockFilter} consensus stocks are available.`}</EmptyState>}</section>
+    <div className="dashboard-split"><section className="panel"><div className="panel-heading"><div><h2>Strong Buy Consensus</h2><p>Stocks with at least 60% BUY ratings</p></div></div>{data.strongBuys.length ? <div className="consensus-list">{data.strongBuys.map((item) => <Link to={`/stocks/${item.stock.symbol}`} key={item.stock.symbol}><span className="ticker-circle">{item.stock.symbol.slice(0, 2)}</span><div><strong>{item.stock.symbol}</strong><small>{item.stock.companyName}</small></div><div className="percent"><strong>{item.buyPercentage}%</strong><small>BUY</small></div></Link>)}</div> : <EmptyState>No BUY consensus is available yet.</EmptyState>}</section>
+      <section className="panel latest-panel"><div className="panel-heading"><div><h2>Latest Recommendations</h2><p>Newest validated analyst calls</p></div><Link to="/recommendations">View all →</Link></div>{data.latest.length ? <RecommendationsTable recommendations={data.latest.slice(0, 5)}/> : <EmptyState>No recommendations have been extracted yet.</EmptyState>}</section></div>
+  </>;
+}

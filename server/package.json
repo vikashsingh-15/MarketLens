@@ -1,0 +1,41 @@
+{
+  "name": "marketlens-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "init:data": "npm run build && node dist/setup/referenceData.js",
+    "ingest": "npm run build && node dist/jobs/runIngestion.js",
+    "clean:legacy-demo": "npm run build && node dist/setup/removeLegacyDemoData.js"
+  },
+  "dependencies": {
+    "@cerebras/cerebras_cloud_sdk": "^1.49.0",
+    "@extractus/article-extractor": "^8.1.0",
+    "agenda": "^5.0.0",
+    "axios": "^1.11.0",
+    "cheerio": "^1.1.2",
+    "connect-mongo": "^5.1.0",
+    "cors": "^2.8.5",
+    "csv-parse": "^7.0.2",
+    "dotenv": "^17.2.1",
+    "express": "^5.1.0",
+    "express-session": "^1.18.2",
+    "mongoose": "^8.17.1",
+    "passport": "^0.7.0",
+    "passport-google-oauth20": "^2.0.0",
+    "rss-parser": "^3.13.0",
+    "zod": "^4.0.17"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "@types/express-session": "^1.18.2",
+    "@types/node": "^24.2.1",
+    "@types/passport": "^1.0.17",
+    "@types/passport-google-oauth20": "^2.0.16",
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.2"
+  }
+}
