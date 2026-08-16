@@ -1,8 +1,10 @@
 import { Router } from 'express';
-import { getStock, listStocks, searchStocks, stockRecommendations } from '../controllers/stock.controller.js';
+import { getStock, listStocks, searchStocks, stockAdvancedMarketData, stockMarketData, stockRecommendations } from '../controllers/stock.controller.js';
 const router = Router();
 router.get('/', listStocks);
 router.get('/search', searchStocks);
+router.get('/:symbol/market-data', stockMarketData);
+router.get('/:symbol/market-data/advanced', stockAdvancedMarketData);
 router.get('/:symbol', getStock);
 router.get('/:symbol/recommendations', stockRecommendations);
 export default router;
