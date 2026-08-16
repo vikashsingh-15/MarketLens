@@ -1,13 +1,13 @@
 import { Activity, BookmarkPlus, Check, Gauge, RefreshCw, ShieldCheck, Target, Users, WalletCards } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { ALL_DATE_RANGE, DateRangeFilter, dateInputValue, dateRangeParams, type DateRangeValue } from '../components/DateRangeFilter';
 import { Loading } from '../components/Loading';
 import { RecommendationBadge } from '../components/RecommendationBadge';
 import { RecommendationsTable } from '../components/RecommendationsTable';
 import { api, getApiErrorMessage } from '../services/api';
-import type { Analytics, Recommendation, Stock, StockAdvancedMarketData, StockMarketData } from '../types';
+import type { Analytics, Recommendation, Stock, StockAdvancedMarketData, StockMarketData, StrategyKey, StrategyScreenResult } from '../types';
 import { formatCurrency } from '../utils/format';
 
 const hasNumber = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -25,6 +25,7 @@ const decimalPercent = (value: number | null | undefined) => hasNumber(value) ? 
 const percentPoints = (value: number | null | undefined) => hasNumber(value) ? `${value >= 0 ? '+' : ''}${value.toFixed(1)}%` : dash;
 const ratio = (value: number | null | undefined, suffix = 'x') => hasNumber(value) ? `${value.toFixed(2)}${suffix}` : dash;
 const compactNumber = (value: number | null | undefined) => hasNumber(value) ? new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 2 }).format(value) : dash;
+const strategyNames: Record<StrategyKey, string> = { DEFENSIVE_VALUE: 'Defensive Value', GROWTH_AT_VALUE: 'Growth at a Fair Price', ASSET_BARGAIN: 'Asset Bargain', TOTAL_RETURN_VALUE: 'Total Return Value', QUALITY_COMPOUNDER: 'Quality Compounder', CONSISTENT_COMPOUNDER: 'Consistent Compounder' };
 
 function QualityCard({ label, value, description }: { label: string; value: ReactNode; description: string }) {
   return <article className="quality-card"><small>{label}</small><strong>{value}</strong><p>{description}</p></article>;
@@ -39,6 +40,7 @@ export function StockDetailsPage() {
   const [advanced, setAdvanced] = useState<StockAdvancedMarketData | null>(null);
   const [advancedLoading, setAdvancedLoading] = useState(false);
   const [advancedError, setAdvancedError] = useState('');
+  const [strategyScreens, setStrategyScreens] = useState<StrategyScreenResult[]>([]);
   const [added, setAdded] = useState(false);
   const [dateRange, setDateRange] = useState<DateRangeValue>(ALL_DATE_RANGE);
 
@@ -53,6 +55,12 @@ export function StockDetailsPage() {
     api.get(`/stocks/${symbol}/market-data`)
       .then(({ data: response }) => setMarketData(response))
       .catch((error) => setMarketError(getApiErrorMessage(error, `Market data is unavailable for ${symbol}.`)));
+  }, [symbol]);
+
+  useEffect(() => {
+    api.get<StrategyScreenResult[]>(`/strategy-screens/stock/${symbol}`)
+      .then(({ data: response }) => setStrategyScreens(response))
+      .catch(() => setStrategyScreens([]));
   }, [symbol]);
 
   const loadAdvanced = async () => {
@@ -106,6 +114,11 @@ export function StockDetailsPage() {
         </div>
       </section>
     </>}
+
+    {strategyScreens.length > 0 && <section className="panel stock-strategy-panel">
+      <div className="panel-heading"><div><h2>Strategy Screen Results</h2><p>Mechanical matches based on the latest saved Yahoo Finance scan</p></div><Link to="/strategy-screens">Explore all screens</Link></div>
+      <div className="stock-strategy-grid">{strategyScreens.map((screen) => <article key={screen._id}><span className={`strategy-status ${screen.status.toLowerCase()}`}>{screen.status === 'PASS' ? 'Match' : screen.status === 'NEAR' ? 'Near match' : screen.status === 'FAIL' ? 'No match' : 'Insufficient data'}</span><strong>{strategyNames[screen.strategy]}</strong><small>{screen.score}/100 score · {screen.dataCompleteness}% data coverage</small></article>)}</div>
+    </section>}
 
     <section className="panel advanced-panel">
       <div className="panel-heading"><div><h2>Advanced &amp; Situational Metrics</h2><p>Fetched only when requested to keep normal stock and watchlist loading light</p></div>{!advanced && <button className="secondary-button" onClick={loadAdvanced} disabled={advancedLoading}><RefreshCw size={15} className={advancedLoading ? 'spin' : ''}/>{advancedLoading ? 'Loading…' : 'Load advanced metrics'}</button>}</div>

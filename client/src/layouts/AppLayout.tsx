@@ -1,4 +1,4 @@
-import { BarChart3, Binoculars, CalendarDays, Flame, LayoutDashboard, LogOut, Menu, Search, Star, X } from 'lucide-react';
+import { BarChart3, Binoculars, CalendarDays, Flame, LayoutDashboard, LogOut, Menu, ScanSearch, Search, Star, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,7 @@ const nav = [
   ['/dashboard', 'Dashboard', LayoutDashboard], ['/hot-stocks', 'Hot Stocks', Flame], ['/stocks', 'Stocks', Search],
   ['/recommendations', 'Recommendations', BarChart3], ['/watchlist', 'Watchlist', Star],
   ['/calendar', 'Calendar', CalendarDays],
+  ['/strategy-screens', 'Strategy Screens', ScanSearch],
 ] as const;
 export function AppLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth(); const navigate = useNavigate(); const [open, setOpen] = useState(false);

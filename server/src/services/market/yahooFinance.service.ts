@@ -4,6 +4,7 @@ import type { IStock } from '../../models/Stock.js';
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 const CORE_CACHE_MS = 5 * 60 * 1000;
 const ADVANCED_CACHE_MS = 15 * 60 * 1000;
+const HISTORY_CACHE_MS = 24 * 60 * 60 * 1000;
 
 type CacheEntry<T> = { expiresAt: number; value: T };
 const cache = new Map<string, CacheEntry<unknown>>();
@@ -90,7 +91,65 @@ export async function getCoreMarketData(stock: Pick<IStock, 'symbol' | 'exchange
         operatingMargin: numberOrNull(financial?.operatingMargins),
         pegRatio: numberOrNull(statistics?.pegRatio),
       },
+      screening: {
+        priceToBook: numberOrNull(statistics?.priceToBook),
+        trailingEps: numberOrNull(statistics?.trailingEps),
+        bookValuePerShare: numberOrNull(statistics?.bookValue),
+        currentRatio: numberOrNull(financial?.currentRatio),
+        earningsGrowth: numberOrNull(financial?.earningsGrowth),
+        revenueGrowth: numberOrNull(financial?.revenueGrowth),
+        totalDebt: numberOrNull(financial?.totalDebt),
+        profitMargin: numberOrNull(financial?.profitMargins),
+        operatingCashFlow: numberOrNull(financial?.operatingCashflow),
+        dividendYield: numberOrNull(summary?.dividendYield),
+      },
     };
+  });
+}
+
+export interface HistoricalQualityYear {
+  year: number;
+  totalRevenue: number | null;
+  returnOnEquity: number | null;
+  returnOnCapital: number | null;
+  operatingCashFlow: number | null;
+}
+
+export async function getHistoricalQualityData(stock: Pick<IStock, 'symbol' | 'exchange'>) {
+  return cached(`history:${stock.exchange}:${stock.symbol}`, HISTORY_CACHE_MS, async () => {
+    let lastError: unknown;
+    for (const yahooSymbol of yahooCandidates(stock)) {
+      try {
+        const raw = await yahooFinance.fundamentalsTimeSeries(yahooSymbol, {
+          period1: new Date(new Date().getFullYear() - 11, 0, 1),
+          period2: new Date(),
+          type: 'annual',
+          module: 'all',
+          merge: true,
+        }) as unknown as Array<Record<string, unknown>>;
+        const years = raw.map((row): HistoricalQualityYear | null => {
+          const date = row.date instanceof Date ? row.date : new Date(String(row.date));
+          const totalRevenue = numberOrNull(row.totalRevenue as number | undefined);
+          const equity = numberOrNull((row.stockholdersEquity ?? row.commonStockEquity) as number | undefined);
+          const netIncome = numberOrNull(row.netIncome as number | undefined);
+          const ebit = numberOrNull(row.EBIT as number | undefined);
+          const investedCapital = numberOrNull(row.investedCapital as number | undefined);
+          const capitalBase = investedCapital && investedCapital > 0 ? investedCapital : equity;
+          if (!Number.isFinite(date.getTime()) || [totalRevenue, equity, netIncome, ebit, investedCapital].every((value) => value == null)) return null;
+          return {
+            year: date.getUTCFullYear(),
+            totalRevenue,
+            returnOnEquity: equity && equity > 0 && netIncome != null ? netIncome / equity : null,
+            returnOnCapital: capitalBase && capitalBase > 0 && ebit != null ? ebit / capitalBase : null,
+            operatingCashFlow: numberOrNull(row.operatingCashFlow as number | undefined),
+          };
+        }).filter((year): year is HistoricalQualityYear => year != null)
+          .sort((a, b) => a.year - b.year)
+          .slice(-10);
+        return { source: 'Yahoo Finance' as const, yahooSymbol, updatedAt: new Date().toISOString(), years };
+      } catch (error) { lastError = error; }
+    }
+    throw lastError instanceof Error ? lastError : new Error(`Yahoo Finance history unavailable for ${stock.symbol}`);
   });
 }
 

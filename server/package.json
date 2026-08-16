@@ -9,6 +9,7 @@
     "init:data": "npm run build && node dist/setup/referenceData.js",
     "ingest": "npm run build && node dist/jobs/runIngestion.js",
     "calendar:ingest": "npm run build && node dist/jobs/runCalendarIngestion.js",
+    "strategies:scan": "npm run build && node dist/jobs/runStrategyScreen.js",
     "clean:legacy-demo": "npm run build && node dist/setup/removeLegacyDemoData.js"
   },
   "dependencies": {

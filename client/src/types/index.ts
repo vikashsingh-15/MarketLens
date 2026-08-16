@@ -26,3 +26,15 @@ export interface StockAdvancedMarketData {
 export type CorporateEventType = 'EARNINGS' | 'DIVIDEND' | 'MERGER' | 'BUYBACK' | 'BONUS' | 'SPLIT' | 'FUND_RAISE' | 'AGM' | 'BOARD_MEETING';
 export interface CorporateEvent { _id: string; stock?: Stock; source: 'BSE'; bseCode: string; securityName: string; eventType: CorporateEventType; eventTypes?: CorporateEventType[]; purpose: string; eventDate: string; status: 'SCHEDULED' | 'REVISED'; sourceUrl: string }
 export interface CalendarFocus { date: string; events: CorporateEvent[]; total: number }
+export type StrategyKey = 'DEFENSIVE_VALUE' | 'GROWTH_AT_VALUE' | 'ASSET_BARGAIN' | 'TOTAL_RETURN_VALUE' | 'QUALITY_COMPOUNDER' | 'CONSISTENT_COMPOUNDER';
+export type StrategyStatus = 'PASS' | 'NEAR' | 'FAIL' | 'INSUFFICIENT_DATA';
+export interface StrategyDefinition { key: StrategyKey; name: string; inspiredBy: string; description: string }
+export interface StrategyCriterion { key: string; label: string; value: number | null; displayValue: string; target: string; passed: boolean | null; note?: string }
+export interface StrategyScreenResult { _id: string; stock: Stock | string; strategy: StrategyKey; status: StrategyStatus; score: number; dataCompleteness: number; criteria: StrategyCriterion[]; source: 'Yahoo Finance'; yahooSymbol: string; asOf: string }
+export interface StrategyScreenOverview {
+  strategies: StrategyDefinition[];
+  results: StrategyScreenResult[];
+  counts: Array<{ _id: { strategy: StrategyKey; status: StrategyStatus }; count: number }>;
+  coverage: { scannedStocks: number; totalStocks: number };
+  lastUpdated: string | null;
+}
