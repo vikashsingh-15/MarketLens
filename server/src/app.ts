@@ -10,6 +10,7 @@ import dashboardRoutes from './routes/dashboard.routes.js';
 import stockRoutes from './routes/stock.routes.js';
 import recommendationRoutes from './routes/recommendation.routes.js';
 import watchlistRoutes from './routes/watchlist.routes.js';
+import calendarRoutes from './routes/calendar.routes.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -30,6 +31,7 @@ app.use('/api/dashboard', requireAuth, dashboardRoutes);
 app.use('/api/stocks', requireAuth, stockRoutes);
 app.use('/api/recommendations', requireAuth, recommendationRoutes);
 app.use('/api/watchlist', requireAuth, watchlistRoutes);
+app.use('/api/calendar', requireAuth, calendarRoutes);
 app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(error);

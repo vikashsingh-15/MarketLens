@@ -8,6 +8,7 @@
     "start": "node dist/server.js",
     "init:data": "npm run build && node dist/setup/referenceData.js",
     "ingest": "npm run build && node dist/jobs/runIngestion.js",
+    "calendar:ingest": "npm run build && node dist/jobs/runCalendarIngestion.js",
     "clean:legacy-demo": "npm run build && node dist/setup/removeLegacyDemoData.js"
   },
   "dependencies": {

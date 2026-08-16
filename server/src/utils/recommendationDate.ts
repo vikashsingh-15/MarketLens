@@ -2,7 +2,7 @@ import type { Request } from 'express';
 
 export type RecommendationDateRange = { $gte?: Date; $lte?: Date };
 
-function parseDateOnly(value: unknown, endOfDay: boolean) {
+export function parseIstDateOnly(value: unknown, endOfDay: boolean) {
   const text = String(value || '');
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return null;
@@ -15,8 +15,8 @@ function parseDateOnly(value: unknown, endOfDay: boolean) {
 }
 
 export function getRecommendationDateRange(query: Request['query']): RecommendationDateRange | undefined {
-  const from = parseDateOnly(query.from, false);
-  const to = parseDateOnly(query.to, true);
+  const from = parseIstDateOnly(query.from, false);
+  const to = parseIstDateOnly(query.to, true);
   if (!from && !to) return undefined;
   return { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
 }
