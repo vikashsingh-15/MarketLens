@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, CircleHelp, RefreshCw, ScanSearch, XCircle } from 'lucide-react';
+import { BrainCircuit, CheckCircle2, ChevronRight, CircleHelp, RefreshCw, ScanSearch, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loading } from '../components/Loading';
@@ -74,6 +74,7 @@ export function StrategyScreensPage() {
     {message && <div className="sync-status success">{message}</div>}
     {error && <div className="sync-status error">{error}</div>}
     {overview && <div className="strategy-coverage"><ScanSearch size={18}/><div><strong>{overview.coverage.scannedStocks} of {overview.coverage.totalStocks} stocks scanned</strong><small>{overview.lastUpdated ? `Last updated ${new Date(overview.lastUpdated).toLocaleString('en-IN')}` : 'No completed scan yet'} · Automatic 60-stock batches every 5 minutes · Daily rolling refresh after initial coverage · Manual update is optional</small></div></div>}
+    <Link to="/ai-signals" className="ai-lab-banner"><span><BrainCircuit size={21}/></span><div><strong>AI &amp; Quant Signals</strong><small>Explore Mean Reversion, Multi-Factor, Trend Breakout, Smart Money, Adaptive ML, and their regime-aware consensus.</small></div><ChevronRight size={18}/></Link>
 
     <div className="strategy-selector">{overview?.strategies.map((strategy) => {
       const matches = (counts.get(`${strategy.key}:PASS`) || 0) + (counts.get(`${strategy.key}:NEAR`) || 0);

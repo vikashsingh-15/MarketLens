@@ -1,4 +1,4 @@
-import { Activity, BookmarkPlus, Check, Gauge, RefreshCw, ShieldCheck, Target, Users, WalletCards } from 'lucide-react';
+import { Activity, BookmarkPlus, BrainCircuit, Check, Gauge, RefreshCw, ShieldCheck, Target, Users, WalletCards } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
@@ -7,7 +7,7 @@ import { Loading } from '../components/Loading';
 import { RecommendationBadge } from '../components/RecommendationBadge';
 import { RecommendationsTable } from '../components/RecommendationsTable';
 import { api, getApiErrorMessage } from '../services/api';
-import type { Analytics, Recommendation, Stock, StockAdvancedMarketData, StockMarketData, StrategyKey, StrategyScreenResult } from '../types';
+import type { Analytics, QuantSignal, QuantSignalResult, Recommendation, Stock, StockAdvancedMarketData, StockMarketData, StrategyKey, StrategyScreenResult } from '../types';
 import { formatCurrency } from '../utils/format';
 
 const hasNumber = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -26,6 +26,7 @@ const percentPoints = (value: number | null | undefined) => hasNumber(value) ? `
 const ratio = (value: number | null | undefined, suffix = 'x') => hasNumber(value) ? `${value.toFixed(2)}${suffix}` : dash;
 const compactNumber = (value: number | null | undefined) => hasNumber(value) ? new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 2 }).format(value) : dash;
 const strategyNames: Record<StrategyKey, string> = { DEFENSIVE_VALUE: 'Defensive Value', GROWTH_AT_VALUE: 'Growth at a Fair Price', ASSET_BARGAIN: 'Asset Bargain', TOTAL_RETURN_VALUE: 'Total Return Value', QUALITY_COMPOUNDER: 'Quality Compounder', CONSISTENT_COMPOUNDER: 'Consistent Compounder' };
+const quantSignalLabels: Record<QuantSignal, string> = { STRONG_BUY: 'Strong Buy', BUY: 'Buy', HOLD: 'Hold', SELL: 'Sell', STRONG_SELL: 'Strong Sell', INSUFFICIENT_DATA: 'Insufficient Data' };
 
 function QualityCard({ label, value, description }: { label: string; value: ReactNode; description: string }) {
   return <article className="quality-card"><small>{label}</small><strong>{value}</strong><p>{description}</p></article>;
@@ -43,6 +44,9 @@ export function StockDetailsPage() {
   const [strategyScreens, setStrategyScreens] = useState<StrategyScreenResult[]>([]);
   const [strategyLoading, setStrategyLoading] = useState(true);
   const [strategyError, setStrategyError] = useState('');
+  const [quantResult, setQuantResult] = useState<QuantSignalResult | null>(null);
+  const [quantLoading, setQuantLoading] = useState(true);
+  const [quantError, setQuantError] = useState('');
   const [added, setAdded] = useState(false);
   const [dateRange, setDateRange] = useState<DateRangeValue>(ALL_DATE_RANGE);
 
@@ -57,6 +61,28 @@ export function StockDetailsPage() {
     api.get(`/stocks/${symbol}/market-data`)
       .then(({ data: response }) => setMarketData(response))
       .catch((error) => setMarketError(getApiErrorMessage(error, `Market data is unavailable for ${symbol}.`)));
+  }, [symbol]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadQuantSignals = async () => {
+      setQuantLoading(true); setQuantError(''); setQuantResult(null);
+      try {
+        let saved: QuantSignalResult | null = null;
+        try { saved = (await api.get<QuantSignalResult>(`/quant-signals/stock/${symbol}`)).data; } catch { saved = null; }
+        if (saved && new Date(saved.asOf).getTime() >= Date.now() - 24 * 60 * 60 * 1000) {
+          if (!cancelled) setQuantResult(saved);
+          return;
+        }
+        await api.post(`/strategy-screens/stock/${symbol}/refresh`);
+        const { data: refreshed } = await api.get<QuantSignalResult>(`/quant-signals/stock/${symbol}`);
+        if (!cancelled) setQuantResult(refreshed);
+      } catch (error) {
+        if (!cancelled) setQuantError(getApiErrorMessage(error, `AI and quantitative signals are temporarily unavailable for ${symbol}.`));
+      } finally { if (!cancelled) setQuantLoading(false); }
+    };
+    void loadQuantSignals();
+    return () => { cancelled = true; };
   }, [symbol]);
 
   useEffect(() => {
@@ -139,6 +165,16 @@ export function StockDetailsPage() {
       {strategyScreens.length > 0 && <div className="stock-strategy-grid">{strategyScreens.map((screen) => <article key={screen._id}><span className={`strategy-status ${screen.status.toLowerCase()}`}>{screen.status === 'PASS' ? 'Match' : screen.status === 'NEAR' ? 'Near match' : screen.status === 'FAIL' ? 'No match' : 'Insufficient data'}</span><strong>{strategyNames[screen.strategy]}</strong><small>{screen.score}/100 score · {screen.dataCompleteness}% data coverage</small></article>)}</div>}
       {strategyLoading && strategyScreens.length === 0 && <div className="market-data-loading"><span className="spinner"/>Running all six strategy screens for {symbol}…</div>}
       {!strategyLoading && !strategyError && strategyScreens.length === 0 && <div className="advanced-placeholder"><p>No strategy data was returned for this stock.</p></div>}
+    </section>
+
+    <section className="panel stock-quant-panel">
+      <div className="panel-heading"><div><h2>AI &amp; Quant Signals</h2><p>Five technical, fundamental, flow, and machine-learning engines</p></div><div className="stock-strategy-actions">{quantLoading && <span><i className="spinner"/>Calculating signals…</span>}<Link to="/ai-signals">Explore AI signals</Link></div></div>
+      {quantError && <div className="inline-error">{quantError}</div>}
+      {quantLoading && !quantResult && <div className="market-data-loading"><span className="spinner"/>Loading four years of daily data and calculating five engines…</div>}
+      {quantResult && <>
+        <div className="stock-meta-signal"><span><BrainCircuit size={22}/></span><div><small>AI Consensus · {quantResult.meta.regime} regime</small><strong className={`quant-${quantResult.meta.signal.toLowerCase()}`}>{quantSignalLabels[quantResult.meta.signal]}</strong><p>{quantResult.meta.score > 0 ? '+' : ''}{quantResult.meta.score.toFixed(2)} score · {quantResult.meta.confidence}% confidence · {quantResult.candleCount} daily candles</p></div></div>
+        <div className="stock-quant-grid">{quantResult.engines.map((engine) => <article key={engine.key}><span className={`quant-signal ${engine.signal.toLowerCase()}`}>{quantSignalLabels[engine.signal]}</span><strong>{engine.name}</strong><small>{engine.score > 0 ? '+' : ''}{engine.score.toFixed(2)} score · {engine.confidence}% confidence</small><div>{engine.metrics.slice(0, 2).map((item) => <p key={item.key}><span>{item.label}</span><b>{item.displayValue}</b></p>)}</div></article>)}</div>
+      </>}
     </section>
 
     <section className="panel advanced-panel">

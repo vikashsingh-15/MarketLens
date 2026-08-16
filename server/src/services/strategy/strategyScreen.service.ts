@@ -1,5 +1,6 @@
 import type { Types } from 'mongoose';
 import { Recommendation } from '../../models/Recommendation.js';
+import { QuantSignalResult } from '../../models/QuantSignalResult.js';
 import { Stock, type IStock } from '../../models/Stock.js';
 import {
   STRATEGY_KEYS,
@@ -9,6 +10,7 @@ import {
   type StrategyStatus,
 } from '../../models/StrategyScreenResult.js';
 import { getCoreMarketData, getHistoricalQualityData, type HistoricalQualityYear } from '../market/yahooFinance.service.js';
+import { calculateAndSaveQuantSignals } from './quantSignal.service.js';
 
 export const STRATEGY_DEFINITIONS: Array<{ key: StrategyKey; name: string; inspiredBy: string; description: string }> = [
   { key: 'DEFENSIVE_VALUE', name: 'Defensive Value', inspiredBy: 'Benjamin Graham-style defensive value', description: 'Looks for low P/E and P/B, strong current liquidity, and a price below a conservative earnings-and-assets estimate.' },
@@ -129,6 +131,8 @@ async function scanOne(stock: IStock & { _id: Types.ObjectId }) {
     { $set: { ...evaluation, source: 'Yahoo Finance', yahooSymbol: core.yahooSymbol, asOf } },
     { upsert: true },
   )));
+  try { await calculateAndSaveQuantSignals(stock, core); }
+  catch (error) { console.warn(`AI/quant signal calculation failed for ${stock.symbol}:`, error instanceof Error ? error.message : error); }
 }
 
 const onDemandScans = new Map<string, Promise<void>>();
@@ -150,9 +154,14 @@ async function selectUniverse(limit: number, symbols?: string[]) {
   if (symbols?.length) return Stock.find({ symbol: { $in: symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean) } }).limit(limit).lean();
   const recommendedIds = await Recommendation.distinct('stock');
   const screenedIds = await StrategyScreenResult.distinct('stock');
-  const selected = await Stock.find({ _id: { $in: recommendedIds, $nin: screenedIds } }).sort({ symbol: 1 }).limit(limit).lean();
+  const quantScreenedIds = await QuantSignalResult.distinct('stock');
+  const selected = await Stock.find({ _id: { $in: recommendedIds, $nin: quantScreenedIds } }).sort({ symbol: 1 }).limit(limit).lean();
   if (selected.length >= limit) return selected;
-  const chosen = selected.map((stock) => stock._id);
+  let chosen = selected.map((stock) => stock._id);
+  const missingQuant = await Stock.find({ _id: { $in: screenedIds, $nin: [...chosen, ...quantScreenedIds] } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
+  selected.push(...missingQuant);
+  if (selected.length >= limit) return selected;
+  chosen = selected.map((stock) => stock._id);
   const unseen = await Stock.find({ _id: { $nin: [...chosen, ...screenedIds] } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
   selected.push(...unseen);
   if (selected.length >= limit) return selected;

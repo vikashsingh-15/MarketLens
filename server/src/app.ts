@@ -12,6 +12,7 @@ import recommendationRoutes from './routes/recommendation.routes.js';
 import watchlistRoutes from './routes/watchlist.routes.js';
 import calendarRoutes from './routes/calendar.routes.js';
 import strategyScreenRoutes from './routes/strategyScreen.routes.js';
+import quantSignalRoutes from './routes/quantSignal.routes.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -34,6 +35,7 @@ app.use('/api/recommendations', requireAuth, recommendationRoutes);
 app.use('/api/watchlist', requireAuth, watchlistRoutes);
 app.use('/api/calendar', requireAuth, calendarRoutes);
 app.use('/api/strategy-screens', requireAuth, strategyScreenRoutes);
+app.use('/api/quant-signals', requireAuth, quantSignalRoutes);
 app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(error);

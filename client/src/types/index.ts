@@ -38,3 +38,21 @@ export interface StrategyScreenOverview {
   coverage: { scannedStocks: number; totalStocks: number };
   lastUpdated: string | null;
 }
+export type QuantEngineKey = 'MEAN_REVERSION' | 'MULTI_FACTOR' | 'TREND_BREAKOUT' | 'SMART_MONEY' | 'ML_ENSEMBLE';
+export type QuantSignal = 'STRONG_BUY' | 'BUY' | 'HOLD' | 'SELL' | 'STRONG_SELL' | 'INSUFFICIENT_DATA';
+export interface QuantMetric { key: string; label: string; value: number | null; displayValue: string; interpretation: string }
+export interface QuantEngineResult { key: QuantEngineKey; name: string; focus: string; signal: QuantSignal; score: number; confidence: number; metrics: QuantMetric[]; evidence: string[]; limitations: string[] }
+export interface QuantSignalResult {
+  _id: string; stock: Stock | string; engines: QuantEngineResult[];
+  meta: { signal: QuantSignal; score: number; confidence: number; regime: 'TRENDING' | 'RANGING' | 'MIXED'; weights: Array<{ engine: QuantEngineKey; weight: number }> };
+  mlDiagnostics: { trainingSamples: number; validationSamples: number; validationAccuracy: number | null; positiveClassRate: number | null; horizonTradingDays: number; targetReturn: number };
+  source: 'Yahoo Finance'; yahooSymbol: string; candleCount: number; latestCandleDate: string; asOf: string;
+}
+export interface QuantSignalOverview {
+  engines: Array<{ key: QuantEngineKey | 'META'; name: string; description: string }>;
+  results: QuantSignalResult[];
+  engineCounts: Array<{ _id: { engine: QuantEngineKey; signal: QuantSignal }; count: number }>;
+  metaCounts: Array<{ _id: QuantSignal; count: number }>;
+  coverage: { scannedStocks: number; totalStocks: number };
+  lastUpdated: string | null;
+}
