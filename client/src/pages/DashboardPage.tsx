@@ -24,9 +24,9 @@ export function DashboardPage() {
   const [focus, setFocus] = useState<CalendarFocus | null>(null);
 
   const loadDashboard = useCallback(async () => {
-    const response = await api.get('/dashboard', { params: dateRangeParams(dateRange) });
+    const response = await api.get('/dashboard', { params: { ...dateRangeParams(dateRange), eventDate: focusDate } });
     setData(response.data);
-  }, [dateRange]);
+  }, [dateRange, focusDate]);
 
   useEffect(() => {
     void loadDashboard();

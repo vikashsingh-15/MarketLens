@@ -1,6 +1,7 @@
 export type RecommendationValue = 'BUY' | 'HOLD' | 'SELL';
 export interface User { id: string; name: string; email: string; avatar?: string }
-export interface Stock { _id: string; symbol: string; companyName: string; exchange: string; aliases?: string[] }
+export interface CalendarEventHint { _id: string; date: string; eventTypes: CorporateEventType[]; purpose: string; status: 'SCHEDULED' | 'REVISED' }
+export interface Stock { _id: string; symbol: string; companyName: string; exchange: string; aliases?: string[]; calendarEvents?: CalendarEventHint[] }
 export interface Broker { _id: string; name: string }
 export interface Publisher { _id: string; name: string; website?: string }
 export interface Article { _id: string; title: string; url: string; description?: string; publishedAt: string; processed: boolean; publisher?: Publisher }

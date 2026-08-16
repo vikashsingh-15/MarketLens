@@ -4,14 +4,19 @@ import { Stock } from '../models/Stock.js';
 import { getStockAnalytics } from '../services/recommendation/analytics.service.js';
 import { fetchMarketNews } from '../services/rss/rss.service.js';
 import { getRecommendationDateRange } from '../utils/recommendationDate.js';
+import { addCalendarEventHints, type StockCarrier } from '../services/calendar/eventIndicator.service.js';
 
 export async function dashboard(req: Request, res: Response) {
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const dateRange = getRecommendationDateRange(req.query);
   const recommendationFilter = dateRange ? { recommendationDate: dateRange } : {};
-  const [analytics, recommendationsToday, stocksCovered, latest] = await Promise.all([
+  const [rawAnalytics, recommendationsToday, stocksCovered, rawLatest] = await Promise.all([
     getStockAnalytics(undefined, dateRange), Recommendation.countDocuments({ recommendationDate: { $gte: start } }),
     Stock.countDocuments(), Recommendation.find(recommendationFilter).sort({ recommendationDate: -1 }).limit(8).populate('stock broker').populate({ path: 'article', populate: { path: 'publisher' } }).populate({ path: 'articles', populate: { path: 'publisher' } }).lean(),
+  ]);
+  const [analytics, latest] = await Promise.all([
+    addCalendarEventHints(rawAnalytics, req.query.eventDate),
+    addCalendarEventHints(rawLatest as unknown as StockCarrier[], req.query.eventDate),
   ]);
   const hotStocks = [...analytics].sort((a, b) => b.uniqueBrokerCount - a.uniqueBrokerCount);
   const strongBuys = analytics.filter((item) => item.consensus === 'BUY').sort((a, b) => b.buyPercentage - a.buyPercentage).slice(0, 5);
@@ -28,5 +33,6 @@ export async function refreshMarketNews(_req: Request, res: Response) {
 
 export async function hotStocks(req: Request, res: Response) {
   const analytics = await getStockAnalytics(undefined, getRecommendationDateRange(req.query));
-  res.json([...analytics].sort((a, b) => b.uniqueBrokerCount - a.uniqueBrokerCount));
+  const marked = await addCalendarEventHints(analytics, req.query.eventDate);
+  res.json([...marked].sort((a, b) => b.uniqueBrokerCount - a.uniqueBrokerCount));
 }

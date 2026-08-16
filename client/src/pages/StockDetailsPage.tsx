@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { Loading } from '../components/Loading';
-import { ALL_DATE_RANGE, DateRangeFilter, dateRangeParams, type DateRangeValue } from '../components/DateRangeFilter';
+import { ALL_DATE_RANGE, DateRangeFilter, dateInputValue, dateRangeParams, type DateRangeValue } from '../components/DateRangeFilter';
 import { RecommendationBadge } from '../components/RecommendationBadge';
 import { RecommendationsTable } from '../components/RecommendationsTable';
 import { api } from '../services/api';
@@ -12,7 +12,7 @@ import { formatCurrency } from '../utils/format';
 export function StockDetailsPage() {
   const { symbol = '' } = useParams(); const [data, setData] = useState<{ stock: Stock; analytics: Analytics } | null>(null); const [recommendations, setRecommendations] = useState<Recommendation[]>([]); const [added, setAdded] = useState(false);
   const [dateRange, setDateRange] = useState<DateRangeValue>(ALL_DATE_RANGE);
-  useEffect(() => { const params = dateRangeParams(dateRange); Promise.all([api.get(`/stocks/${symbol}`, { params }), api.get(`/stocks/${symbol}/recommendations`, { params })]).then(([stock, recs]) => { setData(stock.data); setRecommendations(recs.data); }); }, [symbol, dateRange]);
+  useEffect(() => { const params = { ...dateRangeParams(dateRange), eventDate: dateRange.to || dateInputValue(new Date()) }; Promise.all([api.get(`/stocks/${symbol}`, { params }), api.get(`/stocks/${symbol}/recommendations`, { params })]).then(([stock, recs]) => { setData(stock.data); setRecommendations(recs.data); }); }, [symbol, dateRange]);
   if (!data) return <Loading/>; const a = data.analytics; const chart = [{ name: 'BUY', value: a?.buyCount || 0, color: '#16a66a' }, { name: 'HOLD', value: a?.holdCount || 0, color: '#d5a022' }, { name: 'SELL', value: a?.sellCount || 0, color: '#e14f4f' }];
   const publisherCount = new Set(recommendations.flatMap((item) => [...(item.articles || []), ...(item.article ? [item.article] : [])].map((article) => article.publisher?._id).filter(Boolean))).size;
   const add = async () => { await api.post(`/watchlist/${symbol}`); setAdded(true); };

@@ -3,6 +3,7 @@ import { Broker } from '../models/Broker.js';
 import { Stock } from '../models/Stock.js';
 import { Recommendation } from '../models/Recommendation.js';
 import { getRecommendationDateRange } from '../utils/recommendationDate.js';
+import { addCalendarEventHints, type StockCarrier } from '../services/calendar/eventIndicator.service.js';
 
 const readLimit = (value: unknown, fallback: number, maximum: number) => {
   const parsed = Number(value);
@@ -25,13 +26,14 @@ async function findRecommendations(query: Request['query'], fallbackLimit: numbe
     filter.broker = broker?._id || null;
   }
 
-  return Recommendation.find(filter)
+  const recommendations = await Recommendation.find(filter)
     .sort({ recommendationDate: -1 })
     .limit(readLimit(query.limit, fallbackLimit, maximumLimit))
     .populate('stock broker')
     .populate({ path: 'article', populate: { path: 'publisher' } })
     .populate({ path: 'articles', populate: { path: 'publisher' } })
     .lean();
+  return addCalendarEventHints(recommendations as unknown as StockCarrier[], query.eventDate);
 }
 
 export async function listRecommendations(req: Request, res: Response) {

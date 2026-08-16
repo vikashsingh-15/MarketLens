@@ -1,5 +1,6 @@
 import { CalendarDays, Filter, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CorporateEventList, eventTypeLabels } from '../components/CorporateEventList';
 import { DateRangeFilter, dateRangeParams, presetDateRange, type DateRangeValue } from '../components/DateRangeFilter';
 import { EmptyState, Loading } from '../components/Loading';
@@ -11,10 +12,15 @@ const eventTypes = Object.keys(eventTypeLabels) as CorporateEventType[];
 type CalendarSyncSummary = { eventsReceived: number; eventsUpserted: number; stocksMatched: number; revisedEvents: number; errors: number };
 
 export function CalendarPage() {
+  const [searchParams] = useSearchParams();
   const [events, setEvents] = useState<CorporateEvent[] | null>(null);
-  const [dateRange, setDateRange] = useState<DateRangeValue>(() => presetDateRange('MONTH', 'future'));
+  const [dateRange, setDateRange] = useState<DateRangeValue>(() => {
+    const from = searchParams.get('from') || '';
+    const to = searchParams.get('to') || '';
+    return from || to ? { preset: 'CUSTOM', from, to } : presetDateRange('MONTH', 'future');
+  });
   const [eventType, setEventType] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<CalendarSyncSummary | null>(null);
   const [error, setError] = useState('');
