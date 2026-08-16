@@ -37,12 +37,16 @@ export function StrategyScreensPage() {
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    try { const { data } = await api.get<StrategyScreenOverview>('/strategy-screens', { params: { limit: 500 } }); setOverview(data); setError(''); }
+    try { const { data } = await api.get<StrategyScreenOverview>('/strategy-screens', { params: { limit: 2500, strategy: selected } }); setOverview(data); setError(''); }
     catch (loadError) { setError(getApiErrorMessage(loadError, 'Strategy screens could not be loaded.')); }
     finally { setLoading(false); }
-  }, []);
+  }, [selected]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   const refresh = async () => {
     setRefreshing(true); setError(''); setMessage('');
@@ -66,10 +70,10 @@ export function StrategyScreensPage() {
 
   if (loading) return <Loading/>;
   return <>
-    <div className="page-heading"><div><p className="eyebrow">Rule-based equity research</p><h1>Strategy Screens</h1><p>Explainable valuation, growth, quality, and consistency checks using Yahoo Finance data.</p></div><button className="sync-button" onClick={refresh} disabled={refreshing}><RefreshCw size={16} className={refreshing ? 'spin' : ''}/>{refreshing ? 'Scanning 20 stocks…' : 'Scan next 20 stocks'}</button></div>
+    <div className="page-heading"><div><p className="eyebrow">Rule-based equity research</p><h1>Strategy Screens</h1><p>Explainable valuation, growth, quality, and consistency checks using Yahoo Finance data.</p></div><button className="sync-button" onClick={refresh} disabled={refreshing}><RefreshCw size={16} className={refreshing ? 'spin' : ''}/>{refreshing ? 'Updating 20 stocks…' : 'Update next batch now'}</button></div>
     {message && <div className="sync-status success">{message}</div>}
     {error && <div className="sync-status error">{error}</div>}
-    {overview && <div className="strategy-coverage"><ScanSearch size={18}/><div><strong>{overview.coverage.scannedStocks} of {overview.coverage.totalStocks} stocks scanned</strong><small>{overview.lastUpdated ? `Last updated ${new Date(overview.lastUpdated).toLocaleString('en-IN')}` : 'No completed scan yet'} · Scheduled weekdays at 7:00 AM IST</small></div></div>}
+    {overview && <div className="strategy-coverage"><ScanSearch size={18}/><div><strong>{overview.coverage.scannedStocks} of {overview.coverage.totalStocks} stocks scanned</strong><small>{overview.lastUpdated ? `Last updated ${new Date(overview.lastUpdated).toLocaleString('en-IN')}` : 'No completed scan yet'} · Automatic 60-stock batches every 5 minutes · Daily rolling refresh after initial coverage · Manual update is optional</small></div></div>}
 
     <div className="strategy-selector">{overview?.strategies.map((strategy) => {
       const matches = (counts.get(`${strategy.key}:PASS`) || 0) + (counts.get(`${strategy.key}:NEAR`) || 0);

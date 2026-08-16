@@ -3,7 +3,7 @@ import { runStrategyScreenScan } from '../services/strategy/strategyScreen.servi
 
 export function defineStrategyScreenJob(agenda: Agenda) {
   agenda.define('scan-strategy-screens', async () => {
-    const summary = await runStrategyScreenScan({ limit: 40 });
-    console.log('Strategy screen summary:', summary);
+    const summary = await runStrategyScreenScan({ limit: 60 });
+    if (summary.requested || summary.errors.length) console.log('Strategy screen summary:', summary);
   });
 }

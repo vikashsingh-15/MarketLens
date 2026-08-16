@@ -141,8 +141,17 @@ async function selectUniverse(limit: number, symbols?: string[]) {
   const unseen = await Stock.find({ _id: { $nin: [...chosen, ...screenedIds] } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
   selected.push(...unseen);
   if (selected.length >= limit) return selected;
-  const remaining = await Stock.find({ _id: { $nin: selected.map((stock) => stock._id) } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
-  selected.push(...remaining);
+  const refreshBefore = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const staleIds = await StrategyScreenResult.aggregate<{ _id: Types.ObjectId; lastScanned: Date }>([
+    { $group: { _id: '$stock', lastScanned: { $max: '$asOf' } } },
+    { $match: { lastScanned: { $lte: refreshBefore }, _id: { $nin: selected.map((stock) => stock._id) } } },
+    { $sort: { lastScanned: 1 } },
+    { $limit: limit - selected.length },
+  ]);
+  const staleStocks = await Stock.find({ _id: { $in: staleIds.map((item) => item._id) } }).lean();
+  const staleOrder = new Map(staleIds.map((item, index) => [String(item._id), index]));
+  staleStocks.sort((a, b) => (staleOrder.get(String(a._id)) || 0) - (staleOrder.get(String(b._id)) || 0));
+  selected.push(...staleStocks);
   return selected;
 }
 
@@ -155,7 +164,7 @@ async function executeStrategyScreenScan(options: { limit?: number; symbols?: st
   const errors: Array<{ symbol: string; message: string }> = [];
   let completed = 0;
   let cursor = 0;
-  const workers = Array.from({ length: Math.min(3, stocks.length) }, async () => {
+  const workers = Array.from({ length: Math.min(4, stocks.length) }, async () => {
     while (cursor < stocks.length) {
       const stock = stocks[cursor++];
       try { await scanOne(stock); completed += 1; }
@@ -179,7 +188,7 @@ export async function strategyScreenOverview(query: { strategy?: string; status?
   const filter: Record<string, unknown> = {};
   if (STRATEGY_KEYS.includes(query.strategy as StrategyKey)) filter.strategy = query.strategy;
   if (['PASS', 'NEAR', 'FAIL', 'INSUFFICIENT_DATA'].includes(query.status || '')) filter.status = query.status;
-  const limit = Math.max(1, Math.min(query.limit || 200, 500));
+  const limit = Math.max(1, Math.min(query.limit || 200, 2500));
   const [results, counts, coveredStockIds, stockCount, newest] = await Promise.all([
     StrategyScreenResult.find(filter).sort({ status: 1, score: -1, asOf: -1 }).limit(limit).populate('stock').lean(),
     StrategyScreenResult.aggregate<{ _id: { strategy: StrategyKey; status: StrategyStatus }; count: number }>([
