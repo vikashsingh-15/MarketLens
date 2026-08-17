@@ -6,12 +6,17 @@ export interface Broker { _id: string; name: string }
 export interface Publisher { _id: string; name: string; website?: string }
 export type NewsSentimentLabel = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 export interface Article { _id: string; title: string; url: string; description?: string; publishedAt: string; processed: boolean; publisher?: Publisher; sentimentLabel?: NewsSentimentLabel; sentimentScore?: number; sentimentConfidence?: number; sentimentReason?: string }
-export interface MarketMood { score: number; index: number; label: NewsSentimentLabel; counts: Record<NewsSentimentLabel, number>; articleCount: number; windowHours?: number; asOf?: string }
-export interface NewsSentimentArticle extends Article { sentimentLabel: NewsSentimentLabel; sentimentScore: number; sentimentConfidence: number; sentimentReason?: string; sentimentMethod: 'CEREBRAS' | 'LEXICON_FALLBACK'; mentionedStocks: Stock[]; analyzedAt?: string }
-export interface StockNewsSentiment { stock: Stock; summary: MarketMood; items: NewsSentimentArticle[] }
+export interface MarketMood { score: number; index: number; label: NewsSentimentLabel; counts: Record<NewsSentimentLabel, number>; articleCount: number; rawArticleCount?: number; windowHours?: number; asOf?: string }
+export type NewsSentimentMethod = 'CEREBRAS' | 'LEXICON_FALLBACK' | 'DETERMINISTIC';
+export interface NewsStorySource { publisher?: Publisher; url: string; title: string; publishedAt: string }
+export interface NewsStory { _id: string; storyKey: string; title: string; summary: string; publishedAt: string; sentimentLabel: NewsSentimentLabel; sentimentScore: number; sentimentConfidence: number; sentimentMethod?: NewsSentimentMethod; mentionedStocks: Stock[]; sources: NewsStorySource[]; articleCount: number }
+export interface MarketNewsHighlights { bullish: NewsStory[]; bearish: NewsStory[]; windowHours: number; asOf: string }
+export interface NewsSentimentArticle extends Article { sentimentLabel: NewsSentimentLabel; sentimentScore: number; sentimentConfidence: number; sentimentReason?: string; sentimentMethod: NewsSentimentMethod; mentionedStocks: Stock[]; analyzedAt?: string }
+export interface StockNewsSentiment { stock: Stock; summary: MarketMood; items: NewsStory[] }
+export interface NewsArchive { stock: Stock | null; items: NewsStory[]; counts: Record<NewsSentimentLabel | 'ALL', number>; pagination: { page: number; limit: number; total: number; pages: number } }
 export interface Recommendation { _id: string; stock: Stock; broker: Broker; article?: Article; articles?: Article[]; recommendation: RecommendationValue; targetPrice?: number; previousTargetPrice?: number; recommendationDate: string; confidence: number }
 export interface Analytics { stock: Stock; uniqueBrokerCount: number; buyCount: number; holdCount: number; sellCount: number; totalRecommendations: number; buyPercentage: number; holdPercentage: number; sellPercentage: number; averageTarget: number | null; medianTarget: number | null; consensus: RecommendationValue }
-export interface DashboardData { summary: { recommendationsToday: number; stocksCovered: number; buyRecommendations: number; sellRecommendations: number }; hotStocks: Analytics[]; strongBuys: Analytics[]; latest: Recommendation[]; marketMood: MarketMood }
+export interface DashboardData { summary: { recommendationsToday: number; stocksCovered: number; buyRecommendations: number; sellRecommendations: number }; hotStocks: Analytics[]; strongBuys: Analytics[]; latest: Recommendation[]; marketMood: MarketMood; marketNews: MarketNewsHighlights }
 export interface CacheMetadata { status: 'HIT' | 'REFRESHED' | 'STALE_FALLBACK'; fetchedAt: string; expiresAt: string; stale: boolean }
 export interface YahooRecommendationTrend { period: string; strongBuy: number; buy: number; hold: number; sell: number; strongSell: number }
 export interface StockMarketData {

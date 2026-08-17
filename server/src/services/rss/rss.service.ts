@@ -2,6 +2,7 @@ import Parser from 'rss-parser';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { extract } from '@extractus/article-extractor';
+import type { Types } from 'mongoose';
 
 // Article Extractor selects the main readable content without publisher-specific body selectors.
 import { Publisher } from '../../models/Publisher.js';
@@ -10,20 +11,38 @@ import { cerebrasService } from '../ai/cerebras.service.js';
 import { resolveMentionedStocks, resolveStock } from '../stock/normalization.service.js';
 import { resolveBroker } from '../broker/normalization.service.js';
 import { saveRecommendation } from '../recommendation/recommendation.service.js';
-import { fallbackNewsSentiment } from '../news/newsSentiment.service.js';
+import { createStoryKey, fallbackNewsSentiment } from '../news/newsSentiment.service.js';
 
 const parser = new Parser();
-const ITEMS_PER_FEED = 12;
-const MAX_ANALYSES_PER_RUN = 100;
+const RSS_ITEM_CONCURRENCY = 4;
+const MAX_AI_ANALYSES_PER_RUN = 100;
 const FALLBACK_RETRY_MS = 60 * 60 * 1000;
 let activeMarketNewsScan: Promise<MarketNewsSummary> | null = null;
 
-type ProcessingOutcome = 'recommendation-created' | 'recommendation-duplicate' | 'normalization-missed' | 'not-a-recommendation' | 'sentiment-fallback';
+type ProcessingOutcome = 'recommendation-created' | 'recommendation-duplicate' | 'normalization-missed' | 'not-a-recommendation' | 'sentiment-fallback' | 'sentiment-provisional';
 type MarketNewsSummary = {
   publishers: number; feedsAttempted: number; feedsCompleted: number; feedItems: number; webItems: number;
   articlesAdded: number; articlesRetried: number; sentimentAnalyzed: number; sentimentFallbacks: number;
   stocksMentioned: number; recommendationsCreated: number; duplicates: number; normalizationMisses: number; errors: number;
 };
+
+async function markStructuredRecommendationNews(article: InstanceType<typeof Article>, stockId: Types.ObjectId, recommendation: 'BUY' | 'HOLD' | 'SELL', targetPrice: number, brokerName: string) {
+  const sentimentLabel = recommendation === 'BUY' ? 'BULLISH' : recommendation === 'SELL' ? 'BEARISH' : 'NEUTRAL';
+  const sentimentScore = recommendation === 'BUY' ? 0.65 : recommendation === 'SELL' ? -0.65 : 0;
+  Object.assign(article, {
+    sentimentProcessed: true,
+    sentimentLabel,
+    sentimentScore,
+    sentimentConfidence: 0.95,
+    sentimentReason: `${brokerName} published a ${recommendation} rating with a target price of ₹${targetPrice.toLocaleString('en-IN')}.`,
+    sentimentMethod: 'DETERMINISTIC',
+    storyKey: createStoryKey(article.title),
+    storySummary: `${brokerName} published a ${recommendation} rating with a target price of ₹${targetPrice.toLocaleString('en-IN')}.`,
+    mentionedStocks: [stockId],
+    analyzedAt: new Date(),
+  });
+  await article.save();
+}
 
 function requestErrorMessage(error: unknown) {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : 'Unknown error';
@@ -42,12 +61,29 @@ async function fetchArticleText(url: string) {
   } catch (error) { console.warn(`Article webpage could not be scraped: ${url}`); return ''; }
 }
 
-async function processArticle(article: InstanceType<typeof Article>): Promise<ProcessingOutcome> {
+async function saveFallbackSentiment(article: InstanceType<typeof Article>, text: string) {
+  const fallback = fallbackNewsSentiment(text);
+  const mentionedStocks = await resolveMentionedStocks(text);
+  Object.assign(article, fallback, {
+    sentimentProcessed: true,
+    mentionedStocks: mentionedStocks.map((stock) => stock._id),
+    analyzedAt: new Date(),
+    storyKey: article.storyKey || createStoryKey(article.title),
+    storySummary: article.description || article.title,
+  });
+  await article.save();
+}
+
+async function processArticle(article: InstanceType<typeof Article>, useAi = true): Promise<ProcessingOutcome> {
   let text = `${article.title}\n${article.description || ''}`.trim();
   if (article.content) text += `\n${article.content}`;
   else {
     const content = await fetchArticleText(article.url);
     if (content) { article.content = content.slice(0, 14000); text += `\n${article.content}`; }
+  }
+  if (!useAi) {
+    await saveFallbackSentiment(article, text);
+    return 'sentiment-provisional';
   }
   try {
     const extraction = await cerebrasService.analyzeArticle(text);
@@ -58,6 +94,8 @@ async function processArticle(article: InstanceType<typeof Article>): Promise<Pr
     article.sentimentConfidence = extraction.sentimentConfidence;
     article.sentimentReason = extraction.sentimentReason;
     article.sentimentMethod = 'CEREBRAS';
+    article.storyKey = extraction.storyKey || createStoryKey(article.title);
+    article.storySummary = extraction.storySummary || extraction.sentimentReason;
     article.mentionedStocks = mentionedStocks.map((stock) => stock._id);
     article.analyzedAt = new Date();
     if (extraction.containsRecommendation) {
@@ -73,14 +111,7 @@ async function processArticle(article: InstanceType<typeof Article>): Promise<Pr
     await article.save();
     return extraction.containsRecommendation ? 'normalization-missed' : 'not-a-recommendation';
   } catch (error) {
-    const fallback = fallbackNewsSentiment(text);
-    const mentionedStocks = await resolveMentionedStocks(text);
-    Object.assign(article, fallback, {
-      sentimentProcessed: true,
-      mentionedStocks: mentionedStocks.map((stock) => stock._id),
-      analyzedAt: new Date(),
-    });
-    await article.save();
+    await saveFallbackSentiment(article, text);
     console.warn(`AI article analysis failed; saved fallback sentiment for ${article.url}:`, error instanceof Error ? error.message : error);
     return 'sentiment-fallback';
   }
@@ -95,7 +126,7 @@ export async function fetchMarketNews() {
 async function runMarketNewsScan(): Promise<MarketNewsSummary> {
   const publishers = await Publisher.find({ enabled: true });
   const summary: MarketNewsSummary = { publishers: publishers.length, feedsAttempted: 0, feedsCompleted: 0, feedItems: 0, webItems: 0, articlesAdded: 0, articlesRetried: 0, sentimentAnalyzed: 0, sentimentFallbacks: 0, stocksMentioned: 0, recommendationsCreated: 0, duplicates: 0, normalizationMisses: 0, errors: 0 };
-  let analysesUsed = 0;
+  let aiAnalysesUsed = 0;
   if (!publishers.length) console.warn('No enabled RSS publishers found. Run npm run init:data first.');
   for (const publisher of publishers) {
     const feedUrls = [...new Set([publisher.rssUrl, ...(publisher.rssUrls || [])].filter((url): url is string => Boolean(url)))];
@@ -105,33 +136,36 @@ async function runMarketNewsScan(): Promise<MarketNewsSummary> {
         const feed = await parser.parseURL(feedUrl);
         summary.feedsCompleted++;
         console.log(`RSS ${publisher.name}: received ${feed.items.length} items from ${feedUrl}`);
-        for (const item of feed.items.slice(0, ITEMS_PER_FEED)) {
-        const url = item.link || item.guid;
-        if (!url || !item.title) continue;
-        summary.feedItems++;
-        try {
-          let article = await Article.findOne({ url });
-          if (!article) {
-            article = await Article.create({ publisher: publisher._id, title: item.title, url, description: item.contentSnippet || item.content || item.summary, publishedAt: new Date(item.isoDate || item.pubDate || Date.now()), processed: false });
-            summary.articlesAdded++;
-          } else if (article.processed && article.sentimentProcessed) {
-            continue;
-          } else if (article.sentimentMethod === 'LEXICON_FALLBACK' && article.analyzedAt && Date.now() - article.analyzedAt.getTime() < FALLBACK_RETRY_MS) {
-            continue;
-          } else {
-            summary.articlesRetried++;
-          }
-          if (analysesUsed >= MAX_ANALYSES_PER_RUN) continue;
-          analysesUsed++;
-          const outcome = await processArticle(article);
-          if (outcome === 'recommendation-created') summary.recommendationsCreated++;
-          if (outcome === 'recommendation-duplicate') summary.duplicates++;
-          if (outcome === 'normalization-missed') summary.normalizationMisses++;
-          if (outcome === 'sentiment-fallback') { summary.sentimentFallbacks++; summary.errors++; }
-          else summary.sentimentAnalyzed++;
-          summary.stocksMentioned += article.mentionedStocks.length;
-        } catch (error) { summary.errors++; console.error(`RSS item failed: ${url}`, error); }
-      }
+        for (let offset = 0; offset < feed.items.length; offset += RSS_ITEM_CONCURRENCY) {
+          await Promise.all(feed.items.slice(offset, offset + RSS_ITEM_CONCURRENCY).map(async (item) => {
+            const url = item.link || item.guid;
+            if (!url || !item.title) return;
+            summary.feedItems++;
+            try {
+              let article = await Article.findOne({ url });
+              if (!article) {
+                article = await Article.create({ publisher: publisher._id, title: item.title, url, description: item.contentSnippet || item.content || item.summary, publishedAt: new Date(item.isoDate || item.pubDate || Date.now()), processed: false });
+                summary.articlesAdded++;
+              } else if (article.processed && article.sentimentProcessed) {
+                return;
+              } else if (article.sentimentMethod === 'LEXICON_FALLBACK' && article.analyzedAt && Date.now() - article.analyzedAt.getTime() < FALLBACK_RETRY_MS) {
+                return;
+              } else {
+                summary.articlesRetried++;
+              }
+              const useAi = aiAnalysesUsed < MAX_AI_ANALYSES_PER_RUN;
+              if (useAi) aiAnalysesUsed++;
+              const outcome = await processArticle(article, useAi);
+              if (outcome === 'recommendation-created') summary.recommendationsCreated++;
+              if (outcome === 'recommendation-duplicate') summary.duplicates++;
+              if (outcome === 'normalization-missed') summary.normalizationMisses++;
+              if (outcome === 'sentiment-fallback' || outcome === 'sentiment-provisional') summary.sentimentFallbacks++;
+              else summary.sentimentAnalyzed++;
+              if (outcome === 'sentiment-fallback') summary.errors++;
+              summary.stocksMentioned += article.mentionedStocks.length;
+            } catch (error) { summary.errors++; console.error(`RSS item failed: ${url}`, error); }
+          }));
+        }
       } catch (error) { summary.errors++; console.error(`RSS feed failed: ${publisher.name} (${feedUrl})`, error); }
     }
   }
@@ -194,7 +228,8 @@ async function scrapeMoneycontrolStockIdeas(publisher: InstanceType<typeof Publi
         if (stock && broker) {
           resolvedSymbols.add(stock.symbol);
           const result = await saveRecommendation({ stockId: stock._id, brokerId: broker._id, articleId: article._id, symbol: stock.symbol, brokerName: broker.name, recommendation: titleRecommendation.recommendation, targetPrice: titleRecommendation.targetPrice, date: article.publishedAt, confidence: 0.99 });
-          article.processed = true; await article.save();
+          article.processed = true;
+          await markStructuredRecommendationNews(article, stock._id, titleRecommendation.recommendation, titleRecommendation.targetPrice, broker.name);
           if (result.created) summary.recommendationsCreated++; else summary.duplicates++;
           continue;
         }
@@ -293,6 +328,8 @@ async function scrapeEtMarketsRecommendations(publisher: InstanceType<typeof Pub
           date: recommendationDate,
           confidence: 1,
         });
+        article.processed = true;
+        await markStructuredRecommendationNews(article, stock._id, row.recommendation, row.target, broker.name);
         if (result.created) summary.recommendationsCreated++; else summary.duplicates++;
       } catch (error) {
         summary.errors++;
@@ -396,6 +433,8 @@ async function scrapeTrendlyneRecommendations(publisher: InstanceType<typeof Pub
           summary.articlesAdded++;
         }
         const result = await saveRecommendation({ stockId: stock._id, brokerId: broker._id, articleId: article._id, symbol: stock.symbol, brokerName: broker.name, recommendation: row.recommendation, targetPrice: row.target, date: recommendationDate, confidence: 1 });
+        article.processed = true;
+        await markStructuredRecommendationNews(article, stock._id, row.recommendation, row.target, broker.name);
         if (result.created) summary.recommendationsCreated++; else summary.duplicates++;
       } catch (error) { summary.errors++; console.error(`Trendlyne recommendation failed: ${row.stock}`, error); }
     }

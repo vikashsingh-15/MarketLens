@@ -14,6 +14,7 @@ const WatchlistPage = lazy(async () => ({ default: (await import('./pages/Watchl
 const CalendarPage = lazy(async () => ({ default: (await import('./pages/CalendarPage')).CalendarPage }));
 const StrategyScreensPage = lazy(async () => ({ default: (await import('./pages/StrategyScreensPage')).StrategyScreensPage }));
 const QuantSignalsPage = lazy(async () => ({ default: (await import('./pages/QuantSignalsPage')).QuantSignalsPage }));
+const NewsPage = lazy(async () => ({ default: (await import('./pages/NewsPage')).NewsPage }));
 
 function Protected() {
   const { user, loading } = useAuth();
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/login" element={<LoginRoute/>}/>
         <Route element={<Protected/>}>
           <Route path="/dashboard" element={<DashboardPage/>}/>
+          <Route path="/news" element={<NewsPage/>}/>
           <Route path="/hot-stocks" element={<HotStocksPage/>}/>
           <Route path="/stocks" element={<StocksPage/>}/>
           <Route path="/stocks/:symbol" element={<StockDetailsPage/>}/>

@@ -18,6 +18,8 @@ const extractionSchema = z.object({
   sentimentScore: z.number().min(-1).max(1).nullish(),
   sentimentConfidence: z.number().min(0).max(1).nullish(),
   sentimentReason: z.string().max(280).nullish(),
+  storyKey: z.string().max(120).nullish(),
+  storySummary: z.string().max(320).nullish(),
   mentionedTickers: z.array(z.string()).max(20).nullish(),
   mentionedCompanies: z.array(z.string()).max(20).nullish(),
 }).transform(({ rating, ...extraction }) => {
@@ -34,6 +36,8 @@ const extractionSchema = z.object({
     sentimentScore,
     sentimentConfidence: extraction.sentimentConfidence ?? 0.5,
     sentimentReason: extraction.sentimentReason || 'No concise sentiment explanation was returned.',
+    storyKey: extraction.storyKey?.trim().toLowerCase() || null,
+    storySummary: extraction.storySummary?.trim() || extraction.sentimentReason || null,
     mentionedTickers: [...new Set(extraction.mentionedTickers || [])],
     mentionedCompanies: [...new Set(extraction.mentionedCompanies || [])],
   };
@@ -42,7 +46,7 @@ export type RecommendationExtraction = z.infer<typeof extractionSchema>;
 
 const SYSTEM_PROMPT = `You extract stock analyst recommendations from financial news, primarily Indian market news.
 Return valid JSON only, with no markdown.
-Return exactly these JSON keys: containsRecommendation, company, ticker, broker, recommendation, targetPrice, previousTargetPrice, confidence, sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, mentionedTickers, mentionedCompanies.
+Return exactly these JSON keys: containsRecommendation, company, ticker, broker, recommendation, targetPrice, previousTargetPrice, confidence, sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, storyKey, storySummary, mentionedTickers, mentionedCompanies.
 The recommendation value must be BUY, HOLD, SELL, or null. Use recommendation as the key name, never rating.
 Use null for unknown optional values and a confidence number from 0 to 1.
 The publisher reporting the article is NOT necessarily the broker. Do not invent missing information.
@@ -50,6 +54,7 @@ Set containsRecommendation=true only when an institutional broker or research fi
 Normalize equivalent positive ratings to BUY, neutral ratings to HOLD, and negative ratings to SELL.
 Classify the article's likely effect on the Indian equity market as BULLISH, BEARISH, or NEUTRAL. sentimentScore must be between -1 and +1, where -1 is strongly bearish, 0 is balanced/irrelevant, and +1 is strongly bullish. Base it on concrete economic, earnings, policy, demand, risk, and price-impact information; do not treat dramatic wording alone as sentiment.
 List only explicitly mentioned listed-company tickers and company names. Do not invent a ticker from an ambiguous acronym.
+Create storyKey as a stable lowercase hyphen-separated description of the underlying event using the main entity and action, not the publisher or headline wording. Similar reports about the same event should produce the same key, for example bse-jefferies-underperform-downgrade. storySummary must be one concise factual summary suitable for combined coverage from multiple publishers.
 When no explicit broker recommendation exists, set the recommendation fields to null while still returning sentiment and mentioned-stock fields.`;
 
 class CerebrasService {

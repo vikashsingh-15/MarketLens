@@ -4,7 +4,8 @@ export type NewsSentimentLabel = typeof NEWS_SENTIMENT_LABELS[number];
 export interface IArticle {
   publisher: Types.ObjectId; title: string; url: string; description?: string; content?: string; publishedAt: Date;
   processed: boolean; sentimentProcessed: boolean; sentimentLabel?: NewsSentimentLabel; sentimentScore?: number;
-  sentimentConfidence?: number; sentimentReason?: string; sentimentMethod?: 'CEREBRAS' | 'LEXICON_FALLBACK';
+  sentimentConfidence?: number; sentimentReason?: string; sentimentMethod?: 'CEREBRAS' | 'LEXICON_FALLBACK' | 'DETERMINISTIC';
+  storyKey?: string; storySummary?: string;
   mentionedStocks: Types.ObjectId[]; analyzedAt?: Date; createdAt: Date;
 }
 const schema = new Schema<IArticle>({
@@ -20,7 +21,9 @@ const schema = new Schema<IArticle>({
   sentimentScore: { type: Number, min: -1, max: 1 },
   sentimentConfidence: { type: Number, min: 0, max: 1 },
   sentimentReason: String,
-  sentimentMethod: { type: String, enum: ['CEREBRAS', 'LEXICON_FALLBACK'] },
+  sentimentMethod: { type: String, enum: ['CEREBRAS', 'LEXICON_FALLBACK', 'DETERMINISTIC'] },
+  storyKey: { type: String, trim: true, index: true },
+  storySummary: String,
   mentionedStocks: { type: [{ type: Schema.Types.ObjectId, ref: 'Stock' }], default: [], index: true },
   analyzedAt: Date,
 }, { timestamps: { createdAt: true, updatedAt: false } });

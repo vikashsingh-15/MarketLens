@@ -1,10 +1,10 @@
-import { BarChart3, Binoculars, BrainCircuit, CalendarDays, Flame, LayoutDashboard, LogOut, Menu, ScanSearch, Search, Star, X } from 'lucide-react';
+import { BarChart3, Binoculars, BrainCircuit, CalendarDays, Flame, LayoutDashboard, LogOut, Menu, Newspaper, ScanSearch, Search, Star, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const nav = [
-  ['/dashboard', 'Dashboard', LayoutDashboard], ['/hot-stocks', 'Hot Stocks', Flame], ['/stocks', 'Stocks', Search],
+  ['/dashboard', 'Dashboard', LayoutDashboard], ['/news', 'News', Newspaper], ['/hot-stocks', 'Hot Stocks', Flame], ['/stocks', 'Stocks', Search],
   ['/recommendations', 'Recommendations', BarChart3], ['/watchlist', 'Watchlist', Star],
   ['/calendar', 'Calendar', CalendarDays],
   ['/strategy-screens', 'Strategy Screens', ScanSearch],

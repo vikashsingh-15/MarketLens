@@ -2,6 +2,12 @@ import type { Types } from 'mongoose';
 import { Stock } from '../../models/Stock.js';
 
 const normalize = (value: string) => value.toLowerCase().replace(/\b(limited|ltd|india)\b/g, '').replace(/[^a-z0-9]/g, '');
+const normalizePhrase = (value: string) => value.toLowerCase()
+  .replace(/&/g, ' and ')
+  .replace(/\b(limited|ltd|india)\b/g, ' ')
+  .replace(/[^a-z0-9]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 type StockCandidate = { _id: Types.ObjectId; symbol: string; companyName: string; aliases: string[] };
@@ -62,9 +68,16 @@ export async function resolveMentionedStocks(text: string, tickers: string[] = [
   }
 
   const normalizedText = normalize(text);
+  const phraseText = ` ${normalizePhrase(text)} `;
   for (const stock of stocks) {
     const companyIdentity = normalize(stock.companyName);
-    if (companyIdentity.length >= 8 && normalizedText.includes(companyIdentity)) matches.set(String(stock._id), stock);
+    const phraseIdentities = [stock.companyName, ...stock.aliases]
+      .map(normalizePhrase)
+      .filter((identity) => identity.length >= 5);
+    if ((companyIdentity.length >= 8 && normalizedText.includes(companyIdentity))
+      || phraseIdentities.some((identity) => phraseText.includes(` ${identity} `))) {
+      matches.set(String(stock._id), stock);
+    }
   }
   return [...matches.values()];
 }
