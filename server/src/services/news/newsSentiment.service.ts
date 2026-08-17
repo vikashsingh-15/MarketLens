@@ -1,6 +1,9 @@
 import { Article, type NewsSentimentLabel } from '../../models/Article.js';
 import { Stock } from '../../models/Stock.js';
 import type { FilterQuery, Types } from 'mongoose';
+import { textExplicitlyMentionsStock, type StockMentionIdentity } from '../stock/normalization.service.js';
+import { getYahooStockNews, type YahooStockNewsItem } from '../market/yahooFinance.service.js';
+import { getGoogleStockNews, type GoogleStockNewsItem } from './googleStockNews.service.js';
 
 const bullishTerms: Array<[RegExp, number]> = [
   [/\b(record (?:profit|revenue|sales|high))\b/gi, 2.5], [/\b(beat estimates?|upgraded?|rate cut|tax cut|stimulus|strong growth)\b/gi, 2],
@@ -61,7 +64,7 @@ export async function getMarketMood(hours = 24) {
   return { ...mood, counts, articleCount: stories.length, rawArticleCount: articles.length, windowHours: hours, asOf: new Date().toISOString() };
 }
 
-type NewsStock = { _id: { toString(): string }; symbol: string; companyName: string; exchange: string };
+type NewsStock = { _id: { toString(): string }; symbol: string; companyName: string; exchange: string; aliases?: string[] };
 type NewsPublisher = { _id: { toString(): string }; name: string; website?: string };
 type PopulatedNewsArticle = {
   _id: { toString(): string }; title: string; url: string; description?: string; publishedAt: Date;
@@ -69,7 +72,7 @@ type PopulatedNewsArticle = {
   sentimentMethod?: 'CEREBRAS' | 'LEXICON_FALLBACK' | 'DETERMINISTIC'; storyKey?: string; storySummary?: string;
   publisher?: NewsPublisher; mentionedStocks: NewsStock[];
 };
-type NewsArchiveStock = { _id: Types.ObjectId; symbol: string; companyName: string; exchange: string };
+type NewsArchiveStock = { _id: Types.ObjectId; symbol: string; companyName: string; exchange: string; aliases: string[] };
 type NewsStorySource = { publisher?: { _id: string; name: string; website?: string }; url: string; title: string; publishedAt: Date };
 export type NewsStoryRecord = {
   _id: string; storyKey: string; title: string; summary: string; publishedAt: Date; sentimentLabel: NewsSentimentLabel;
@@ -151,13 +154,49 @@ const newsArticleQuery = (filter: FilterQuery<InstanceType<typeof Article>>) => 
   .sort({ publishedAt: -1, _id: -1 })
   .select('title url description publishedAt sentimentLabel sentimentScore sentimentConfidence sentimentReason sentimentMethod storyKey storySummary mentionedStocks publisher analyzedAt')
   .populate('publisher', 'name website')
-  .populate({ path: 'mentionedStocks', select: 'symbol companyName exchange', match: { active: { $ne: false } } });
+  .populate({ path: 'mentionedStocks', select: 'symbol companyName exchange aliases', match: { active: { $ne: false } } });
+
+// The headline is the stock-page trust boundary. Scraped bodies and publisher snippets can
+// contain unrelated ticker widgets or "related stories", as seen on ET Markets pages.
+const stockArticleText = (article: PopulatedNewsArticle) => article.title;
+
+function externalItemAsArticle(item: YahooStockNewsItem | GoogleStockNewsItem, stock: NewsArchiveStock, source: 'yahoo' | 'google'): PopulatedNewsArticle {
+  const sentiment = fallbackNewsSentiment(item.title);
+  const publisherId = `${source}-${item.publisher.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  return {
+    _id: { toString: () => `${source}-${item.id}` },
+    title: item.title,
+    url: item.url,
+    description: item.title,
+    publishedAt: item.publishedAt,
+    ...sentiment,
+    sentimentReason: sentiment.sentimentReason,
+    storyKey: createStoryKey(item.title),
+    storySummary: item.title,
+    publisher: { _id: { toString: () => publisherId }, name: item.publisher },
+    mentionedStocks: [{ _id: { toString: () => stock._id.toString() }, symbol: stock.symbol, companyName: stock.companyName, exchange: stock.exchange, aliases: stock.aliases }],
+  };
+}
+
+async function getVerifiedStockStories(stock: NewsArchiveStock) {
+  const [storedArticles, yahooItems, googleItems] = await Promise.all([
+    newsArticleQuery({ sentimentProcessed: true, mentionedStocks: stock._id }).limit(500).lean() as unknown as Promise<PopulatedNewsArticle[]>,
+    getYahooStockNews(stock, 15),
+    getGoogleStockNews(stock, 15),
+  ]);
+  const verifiedStoredArticles = storedArticles.filter((article) => textExplicitlyMentionsStock(stockArticleText(article), stock as StockMentionIdentity));
+  return clusterNewsArticles([
+    ...verifiedStoredArticles,
+    ...yahooItems.map((item) => externalItemAsArticle(item, stock, 'yahoo')),
+    ...googleItems.map((item) => externalItemAsArticle(item, stock, 'google')),
+  ]);
+}
 
 export async function getMarketNewsHighlights(hours = 72, perTone = 5) {
   const safeHours = Math.max(1, Math.min(hours, 168));
   const safeLimit = Math.max(1, Math.min(perTone, 10));
   const since = new Date(Date.now() - safeHours * 3_600_000);
-  const articles = await newsArticleQuery({ sentimentProcessed: true, publishedAt: { $gte: since }, sentimentScore: { $exists: true }, 'mentionedStocks.0': { $exists: true } }).limit(300).lean() as unknown as PopulatedNewsArticle[];
+  const articles = await newsArticleQuery({ sentimentProcessed: true, publishedAt: { $gte: since }, sentimentScore: { $exists: true } }).limit(300).lean() as unknown as PopulatedNewsArticle[];
   const stories = clusterNewsArticles(articles);
   return { bullish: stories.filter((story) => story.sentimentLabel === 'BULLISH').slice(0, safeLimit), bearish: stories.filter((story) => story.sentimentLabel === 'BEARISH').slice(0, safeLimit), windowHours: safeHours, asOf: new Date().toISOString() };
 }
@@ -169,12 +208,10 @@ export async function getNewsArchive(options: { page?: number; limit?: number; s
   let stock: NewsArchiveStock | null = null;
   if (options.symbol) {
     const normalized = options.symbol.trim().toUpperCase();
-    stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol: normalized }, { aliases: normalized }] }).select('_id symbol companyName exchange').lean() as unknown as NewsArchiveStock | null;
+    stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol: normalized }, { aliases: normalized }] }).select('_id symbol companyName exchange aliases').lean() as unknown as NewsArchiveStock | null;
     if (!stock) return null;
-    filter.mentionedStocks = stock._id;
   }
-  const articles = await newsArticleQuery(filter).lean() as unknown as PopulatedNewsArticle[];
-  const allStories = clusterNewsArticles(articles);
+  const allStories = stock ? await getVerifiedStockStories(stock) : clusterNewsArticles(await newsArticleQuery(filter).lean() as unknown as PopulatedNewsArticle[]);
   const counts = { ALL: allStories.length, BULLISH: 0, BEARISH: 0, NEUTRAL: 0 };
   for (const story of allStories) counts[story.sentimentLabel]++;
   const filteredStories = options.sentiment ? allStories.filter((story) => story.sentimentLabel === options.sentiment) : allStories;
@@ -184,10 +221,9 @@ export async function getNewsArchive(options: { page?: number; limit?: number; s
 
 export async function getStockNewsSentiment(symbol: string, limit = 30) {
   const normalized = symbol.trim().toUpperCase();
-  const stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol: normalized }, { aliases: normalized }] }).lean();
+  const stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol: normalized }, { aliases: normalized }] }).select('_id symbol companyName exchange aliases').lean() as unknown as NewsArchiveStock | null;
   if (!stock) return null;
-  const articles = await newsArticleQuery({ sentimentProcessed: true, mentionedStocks: stock._id }).limit(500).lean() as unknown as PopulatedNewsArticle[];
-  const stories = clusterNewsArticles(articles);
+  const stories = await getVerifiedStockStories(stock);
   const mood = aggregateMood(stories);
   const counts = { BULLISH: 0, BEARISH: 0, NEUTRAL: 0 };
   for (const story of stories) counts[story.sentimentLabel]++;

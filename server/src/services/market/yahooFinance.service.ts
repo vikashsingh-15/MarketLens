@@ -1,10 +1,12 @@
 import YahooFinance from 'yahoo-finance2';
 import type { IStock } from '../../models/Stock.js';
 import { databaseFirstMarketData } from './marketDataCache.service.js';
+import { textExplicitlyMentionsStock } from '../stock/normalization.service.js';
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 const QUOTE_MAX_STALE_MS = 24 * 60 * 60 * 1000;
 const FUNDAMENTAL_MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+const STOCK_NEWS_CACHE_MS = 15 * 60 * 1000;
 
 const numberOrNull = (value: number | undefined) => Number.isFinite(value) ? value! : null;
 
@@ -13,6 +15,56 @@ const yahooCandidates = (stock: Pick<IStock, 'symbol' | 'exchange'>) => {
   if (symbol.endsWith('.NS') || symbol.endsWith('.BO')) return [symbol];
   return stock.exchange.toUpperCase() === 'BSE' ? [`${symbol}.BO`, `${symbol}.NS`] : [`${symbol}.NS`, `${symbol}.BO`];
 };
+
+export interface YahooStockNewsItem {
+  id: string;
+  title: string;
+  url: string;
+  publisher: string;
+  publishedAt: Date;
+  relatedTickers: string[];
+}
+
+const stockNewsCache = new Map<string, { expiresAt: number; items: YahooStockNewsItem[] }>();
+
+export async function getYahooStockNews(stock: Pick<IStock, 'symbol' | 'companyName' | 'exchange' | 'aliases'>, limit = 12) {
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 30));
+  const cacheKey = `${stock.exchange}:${stock.symbol}:${safeLimit}`;
+  const cached = stockNewsCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.items;
+
+  const candidateSymbols = yahooCandidates(stock);
+  const searchQueries = [...candidateSymbols, stock.companyName];
+  const canonicalCandidates = new Set(candidateSymbols.map((value) => value.toUpperCase()));
+  let lastError: unknown;
+  for (const query of searchQueries) {
+    try {
+      const result = await yahooFinance.search(query, {
+        quotesCount: 0,
+        newsCount: safeLimit * 2,
+        enableFuzzyQuery: false,
+      });
+      const items = result.news.filter((item) => {
+        const exactRelatedTicker = (item.relatedTickers || []).some((ticker) => canonicalCandidates.has(ticker.toUpperCase()));
+        return exactRelatedTicker || textExplicitlyMentionsStock(item.title, stock);
+      }).slice(0, safeLimit).map((item) => ({
+        id: item.uuid,
+        title: item.title,
+        url: item.link,
+        publisher: item.publisher || 'Yahoo Finance',
+        publishedAt: item.providerPublishTime,
+        relatedTickers: item.relatedTickers || [],
+      }));
+      if (items.length) {
+        stockNewsCache.set(cacheKey, { expiresAt: Date.now() + STOCK_NEWS_CACHE_MS, items });
+        return items;
+      }
+    } catch (error) { lastError = error; }
+  }
+  if (lastError) console.warn(`Yahoo Finance stock news failed for ${stock.symbol}:`, lastError instanceof Error ? lastError.message : lastError);
+  stockNewsCache.set(cacheKey, { expiresAt: Date.now() + Math.min(STOCK_NEWS_CACHE_MS, 2 * 60 * 1000), items: [] });
+  return [];
+}
 
 type MarketDataModule = 'price' | 'summaryDetail' | 'defaultKeyStatistics' | 'financialData' | 'recommendationTrend' | 'majorHoldersBreakdown' | 'netSharePurchaseActivity' | 'institutionOwnership';
 

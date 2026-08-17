@@ -27,7 +27,7 @@ export function MarketMoodGauge({ mood, hotStocks }: { mood: MarketMood; hotStoc
         <Link to="/hot-stocks">View all →</Link>
       </div>
       {hotStocks.length ? <div className="mood-hot-list">
-        {hotStocks.slice(0, 5).map((item, index) => <Link to={`/stocks/${item.stock.symbol}`} key={item.stock.symbol}>
+        {hotStocks.slice(0, 10).map((item, index) => <Link to={`/stocks/${item.stock.symbol}`} key={item.stock.symbol}>
           <span className="mood-hot-rank">{index + 1}</span>
           <span className="mood-hot-company"><strong>{item.stock.symbol}</strong><small>{item.stock.companyName}</small></span>
           <span className="mood-hot-coverage"><strong>{item.uniqueBrokerCount}</strong><small>brokers</small></span>

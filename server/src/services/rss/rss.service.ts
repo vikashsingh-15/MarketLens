@@ -61,9 +61,9 @@ async function fetchArticleText(url: string) {
   } catch (error) { console.warn(`Article webpage could not be scraped: ${url}`); return ''; }
 }
 
-async function saveFallbackSentiment(article: InstanceType<typeof Article>, text: string) {
+async function saveFallbackSentiment(article: InstanceType<typeof Article>, text: string, mentionText: string) {
   const fallback = fallbackNewsSentiment(text);
-  const mentionedStocks = await resolveMentionedStocks(text);
+  const mentionedStocks = await resolveMentionedStocks(mentionText);
   Object.assign(article, fallback, {
     sentimentProcessed: true,
     mentionedStocks: mentionedStocks.map((stock) => stock._id),
@@ -75,19 +75,20 @@ async function saveFallbackSentiment(article: InstanceType<typeof Article>, text
 }
 
 async function processArticle(article: InstanceType<typeof Article>, useAi = true): Promise<ProcessingOutcome> {
-  let text = `${article.title}\n${article.description || ''}`.trim();
+  const mentionText = `${article.title}\n${article.description || ''}`.trim();
+  let text = mentionText;
   if (article.content) text += `\n${article.content}`;
   else {
     const content = await fetchArticleText(article.url);
     if (content) { article.content = content.slice(0, 14000); text += `\n${article.content}`; }
   }
   if (!useAi) {
-    await saveFallbackSentiment(article, text);
+    await saveFallbackSentiment(article, text, mentionText);
     return 'sentiment-provisional';
   }
   try {
     const extraction = await cerebrasService.analyzeArticle(text);
-    const mentionedStocks = await resolveMentionedStocks(text, extraction.mentionedTickers, extraction.mentionedCompanies);
+    const mentionedStocks = await resolveMentionedStocks(mentionText, extraction.mentionedTickers, extraction.mentionedCompanies);
     article.sentimentProcessed = true;
     article.sentimentLabel = extraction.sentimentLabel;
     article.sentimentScore = extraction.sentimentScore;
@@ -111,7 +112,7 @@ async function processArticle(article: InstanceType<typeof Article>, useAi = tru
     await article.save();
     return extraction.containsRecommendation ? 'normalization-missed' : 'not-a-recommendation';
   } catch (error) {
-    await saveFallbackSentiment(article, text);
+    await saveFallbackSentiment(article, text, mentionText);
     console.warn(`AI article analysis failed; saved fallback sentiment for ${article.url}:`, error instanceof Error ? error.message : error);
     return 'sentiment-fallback';
   }
