@@ -4,10 +4,15 @@ export interface CalendarEventHint { _id: string; date: string; eventTypes: Corp
 export interface Stock { _id: string; symbol: string; companyName: string; exchange: string; aliases?: string[]; calendarEvents?: CalendarEventHint[] }
 export interface Broker { _id: string; name: string }
 export interface Publisher { _id: string; name: string; website?: string }
-export interface Article { _id: string; title: string; url: string; description?: string; publishedAt: string; processed: boolean; publisher?: Publisher }
+export type NewsSentimentLabel = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+export interface Article { _id: string; title: string; url: string; description?: string; publishedAt: string; processed: boolean; publisher?: Publisher; sentimentLabel?: NewsSentimentLabel; sentimentScore?: number; sentimentConfidence?: number; sentimentReason?: string }
+export interface MarketMood { score: number; index: number; label: NewsSentimentLabel; counts: Record<NewsSentimentLabel, number>; articleCount: number; windowHours?: number; asOf?: string }
+export interface NewsSentimentArticle extends Article { sentimentLabel: NewsSentimentLabel; sentimentScore: number; sentimentConfidence: number; sentimentReason?: string; sentimentMethod: 'CEREBRAS' | 'LEXICON_FALLBACK'; mentionedStocks: Stock[]; analyzedAt?: string }
+export interface StockNewsSentiment { stock: Stock; summary: MarketMood; items: NewsSentimentArticle[] }
 export interface Recommendation { _id: string; stock: Stock; broker: Broker; article?: Article; articles?: Article[]; recommendation: RecommendationValue; targetPrice?: number; previousTargetPrice?: number; recommendationDate: string; confidence: number }
 export interface Analytics { stock: Stock; uniqueBrokerCount: number; buyCount: number; holdCount: number; sellCount: number; totalRecommendations: number; buyPercentage: number; holdPercentage: number; sellPercentage: number; averageTarget: number | null; medianTarget: number | null; consensus: RecommendationValue }
-export interface DashboardData { summary: { recommendationsToday: number; stocksCovered: number; buyRecommendations: number; sellRecommendations: number }; hotStocks: Analytics[]; strongBuys: Analytics[]; latest: Recommendation[] }
+export interface DashboardData { summary: { recommendationsToday: number; stocksCovered: number; buyRecommendations: number; sellRecommendations: number }; hotStocks: Analytics[]; strongBuys: Analytics[]; latest: Recommendation[]; marketMood: MarketMood }
+export interface CacheMetadata { status: 'HIT' | 'REFRESHED' | 'STALE_FALLBACK'; fetchedAt: string; expiresAt: string; stale: boolean }
 export interface YahooRecommendationTrend { period: string; strongBuy: number; buy: number; hold: number; sell: number; strongSell: number }
 export interface StockMarketData {
   source: 'Yahoo Finance'; yahooSymbol: string; updatedAt: string; marketTime: string | null; exchangeDelayMinutes: number | null; currency: string;
@@ -17,11 +22,13 @@ export interface StockMarketData {
   analystTarget: { mean: number | null; median: number | null; low: number | null; high: number | null; analystCount: number | null; upsidePercent: number | null };
   yahooRecommendation: { key: string | null; mean: number | null; trend: YahooRecommendationTrend | null };
   quality: { returnOnEquity: number | null; debtToEquityRatio: number | null; freeCashFlow: number | null; operatingMargin: number | null; pegRatio: number | null };
+  cache: { quote: CacheMetadata; fundamentals: CacheMetadata };
 }
 export interface StockAdvancedMarketData {
   source: 'Yahoo Finance'; yahooSymbol: string; updatedAt: string; enterpriseToEbitda: number | null; beta: number | null;
   institutionalOwnership: number | null; institutionCount: number | null; dividendYield: number | null; payoutRatio: number | null;
   insiderActivity: null | { period: string; buyCount: number; buyShares: number; sellCount: number; sellShares: number | null; netCount: number; netShares: number; netPercentInsiderShares: number | null };
+  cache: CacheMetadata;
 }
 export type CorporateEventType = 'EARNINGS' | 'DIVIDEND' | 'MERGER' | 'BUYBACK' | 'BONUS' | 'SPLIT' | 'FUND_RAISE' | 'AGM' | 'BOARD_MEETING';
 export interface CorporateEvent { _id: string; stock?: Stock; source: 'BSE'; bseCode: string; securityName: string; eventType: CorporateEventType; eventTypes?: CorporateEventType[]; purpose: string; eventDate: string; status: 'SCHEDULED' | 'REVISED'; sourceUrl: string }

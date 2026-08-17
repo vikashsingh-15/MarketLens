@@ -5,6 +5,14 @@ import { getCoreMarketData, getDailyMarketHistory, type DailyMarketCandle } from
 
 type CoreData = Awaited<ReturnType<typeof getCoreMarketData>>;
 type MarketHistory = Awaited<ReturnType<typeof getDailyMarketHistory>>;
+export const MINIMUM_QUANT_CANDLES = 220;
+
+export class InsufficientMarketHistoryError extends Error {
+  constructor(public readonly available: number, public readonly required = MINIMUM_QUANT_CANDLES) {
+    super(`Only ${available} daily candles are available; at least ${required} are required`);
+    this.name = 'InsufficientMarketHistoryError';
+  }
+}
 type NullableSeries = Array<number | null>;
 
 export const QUANT_ENGINE_DEFINITIONS: Array<{ key: QuantEngineKey | 'META'; name: string; description: string }> = [
@@ -248,7 +256,8 @@ function mlEngine(candles: DailyMarketCandle[], rsi: NullableSeries, atr: Nullab
 }
 
 export function evaluateQuantSignals(core: CoreData, history: MarketHistory) {
-  const candles = history.candles; if (candles.length < 220) throw new Error(`Only ${candles.length} daily candles are available; at least 220 are required`);
+  const candles = history.candles;
+  if (candles.length < MINIMUM_QUANT_CANDLES) throw new InsufficientMarketHistoryError(candles.length);
   const closes = candles.map((candle) => candle.close); const rsi = rsiSeries(closes); const atr = atrSeries(candles); const macd = macdSeries(closes);
   const engines = [meanReversionEngine(candles, rsi), multiFactorEngine(core, candles, rsi), trendBreakoutEngine(candles, atr, macd), smartMoneyEngine(core, candles)];
   const ml = mlEngine(candles, rsi, atr, macd); engines.push(ml.engine);
@@ -284,13 +293,14 @@ export async function quantSignalOverview(query: { engine?: string; signal?: str
     QuantSignalResult.find(filter).sort({ 'meta.score': -1, asOf: -1 }).limit(limit).populate('stock').lean(),
     QuantSignalResult.aggregate<{ _id: { engine: QuantEngineKey; signal: QuantSignal }; count: number }>([{ $unwind: '$engines' }, { $group: { _id: { engine: '$engines.key', signal: '$engines.signal' }, count: { $sum: 1 } } }]),
     QuantSignalResult.aggregate<{ _id: QuantSignal; count: number }>([{ $group: { _id: '$meta.signal', count: { $sum: 1 } } }]),
-    QuantSignalResult.distinct('stock'), Stock.countDocuments(), QuantSignalResult.findOne().sort({ asOf: -1 }).select('asOf').lean(),
+    QuantSignalResult.distinct('stock'), Stock.countDocuments({ active: { $ne: false } }), QuantSignalResult.findOne().sort({ asOf: -1 }).select('asOf').lean(),
   ]);
   return { engines: QUANT_ENGINE_DEFINITIONS, results, engineCounts, metaCounts, coverage: { scannedStocks: coveredStockIds.length, totalStocks }, lastUpdated: newest?.asOf || null };
 }
 
 export async function stockQuantSignals(symbol: string) {
-  const stock = await Stock.findOne({ symbol: symbol.toUpperCase() }).select('_id').lean();
+  const normalized = symbol.toUpperCase();
+  const stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol: normalized }, { aliases: normalized }] }).select('_id').lean();
   if (!stock) return null;
   return QuantSignalResult.findOne({ stock: stock._id }).lean();
 }

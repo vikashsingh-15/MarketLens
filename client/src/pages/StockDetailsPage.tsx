@@ -6,8 +6,9 @@ import { ALL_DATE_RANGE, DateRangeFilter, dateInputValue, dateRangeParams, type 
 import { Loading } from '../components/Loading';
 import { RecommendationBadge } from '../components/RecommendationBadge';
 import { RecommendationsTable } from '../components/RecommendationsTable';
+import { NewsSentimentFeed } from '../components/NewsSentimentFeed';
 import { api, getApiErrorMessage } from '../services/api';
-import type { Analytics, QuantSignal, QuantSignalResult, Recommendation, Stock, StockAdvancedMarketData, StockMarketData, StrategyKey, StrategyScreenResult } from '../types';
+import type { Analytics, QuantSignal, QuantSignalResult, Recommendation, Stock, StockAdvancedMarketData, StockMarketData, StockNewsSentiment, StrategyKey, StrategyScreenResult } from '../types';
 import { formatCurrency } from '../utils/format';
 
 const hasNumber = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -38,6 +39,8 @@ export function StockDetailsPage() {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [marketData, setMarketData] = useState<StockMarketData | null>(null);
   const [marketError, setMarketError] = useState('');
+  const [newsSentiment, setNewsSentiment] = useState<StockNewsSentiment | null>(null);
+  const [newsError, setNewsError] = useState('');
   const [advanced, setAdvanced] = useState<StockAdvancedMarketData | null>(null);
   const [advancedLoading, setAdvancedLoading] = useState(false);
   const [advancedError, setAdvancedError] = useState('');
@@ -61,6 +64,13 @@ export function StockDetailsPage() {
     api.get(`/stocks/${symbol}/market-data`)
       .then(({ data: response }) => setMarketData(response))
       .catch((error) => setMarketError(getApiErrorMessage(error, `Market data is unavailable for ${symbol}.`)));
+  }, [symbol]);
+
+  useEffect(() => {
+    setNewsSentiment(null); setNewsError('');
+    api.get<StockNewsSentiment>(`/stocks/${symbol}/news-sentiment`)
+      .then(({ data: response }) => setNewsSentiment(response))
+      .catch((error) => setNewsError(getApiErrorMessage(error, `News sentiment is unavailable for ${symbol}.`)));
   }, [symbol]);
 
   useEffect(() => {
@@ -135,7 +145,7 @@ export function StockDetailsPage() {
 
     {marketData && <>
       <section className="panel market-snapshot-panel">
-        <div className="panel-heading"><div><h2>Market &amp; Valuation</h2><p>{marketData.yahooSymbol} · {marketData.exchangeDelayMinutes ? `${marketData.exchangeDelayMinutes}-minute delayed quote` : 'latest available quote'}</p></div><span className="data-provider">Yahoo Finance</span></div>
+        <div className="panel-heading"><div><h2>Market &amp; Valuation</h2><p>{marketData.yahooSymbol} · {marketData.exchangeDelayMinutes ? `${marketData.exchangeDelayMinutes}-minute delayed quote` : 'latest available quote'}</p></div><span className={`data-provider${marketData.cache.quote.stale ? ' stale' : ''}`}>{marketData.cache.quote.stale ? 'Stale DB fallback' : 'DB-cached Yahoo Finance'}</span></div>
         <div className="market-metrics-grid">
           <article className="market-metric primary"><small>Current Price</small><strong>{marketCurrency(marketData.currentPrice, marketData.currency)}</strong><span className={priceChangePositive ? 'buy-text' : 'sell-text'}>{hasNumber(marketData.change) ? `${marketData.change >= 0 ? '+' : ''}${marketData.change.toFixed(2)} (${percentPoints(marketData.changePercent == null ? null : marketData.changePercent * 100)})` : dash}</span></article>
           <article className="market-metric"><small>Trailing P/E</small><strong>{ratio(marketData.trailingPE)}</strong><p>Price versus reported earnings</p></article>
@@ -158,6 +168,9 @@ export function StockDetailsPage() {
         </div>
       </section>
     </>}
+
+    {newsError && <div className="sync-status error">{newsError}</div>}
+    {newsSentiment ? <NewsSentimentFeed data={newsSentiment}/> : !newsError && <section className="panel"><div className="market-data-loading"><span className="spinner"/>Loading ticker news sentiment…</div></section>}
 
     <section className="panel stock-strategy-panel">
       <div className="panel-heading"><div><h2>Strategy Screen Results</h2><p>Mechanical matches based on the latest Yahoo Finance scan</p></div><div className="stock-strategy-actions">{strategyLoading && <span><i className="spinner"/>Updating this stock…</span>}<Link to="/strategy-screens">Explore all screens</Link></div></div>

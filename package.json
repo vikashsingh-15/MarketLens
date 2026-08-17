@@ -7,6 +7,7 @@
     "build": "npm run build --prefix server && npm run build --prefix client",
     "init:data": "npm run init:data --prefix server",
     "ingest": "npm run ingest --prefix server",
+    "stocks:sync": "npm run stocks:sync --prefix server",
     "clean:legacy-demo": "npm run clean:legacy-demo --prefix server"
   },
   "devDependencies": { "concurrently": "^9.2.1" }

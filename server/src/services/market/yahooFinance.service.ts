@@ -1,14 +1,10 @@
 import YahooFinance from 'yahoo-finance2';
 import type { IStock } from '../../models/Stock.js';
+import { databaseFirstMarketData } from './marketDataCache.service.js';
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
-const CORE_CACHE_MS = 5 * 60 * 1000;
-const ADVANCED_CACHE_MS = 15 * 60 * 1000;
-const HISTORY_CACHE_MS = 24 * 60 * 60 * 1000;
-const PRICE_HISTORY_CACHE_MS = 6 * 60 * 60 * 1000;
-
-type CacheEntry<T> = { expiresAt: number; value: T };
-const cache = new Map<string, CacheEntry<unknown>>();
+const QUOTE_MAX_STALE_MS = 24 * 60 * 60 * 1000;
+const FUNDAMENTAL_MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const numberOrNull = (value: number | undefined) => Number.isFinite(value) ? value! : null;
 
@@ -17,14 +13,6 @@ const yahooCandidates = (stock: Pick<IStock, 'symbol' | 'exchange'>) => {
   if (symbol.endsWith('.NS') || symbol.endsWith('.BO')) return [symbol];
   return stock.exchange.toUpperCase() === 'BSE' ? [`${symbol}.BO`, `${symbol}.NS`] : [`${symbol}.NS`, `${symbol}.BO`];
 };
-
-async function cached<T>(key: string, ttl: number, load: () => Promise<T>) {
-  const existing = cache.get(key) as CacheEntry<T> | undefined;
-  if (existing && existing.expiresAt > Date.now()) return existing.value;
-  const value = await load();
-  cache.set(key, { expiresAt: Date.now() + ttl, value });
-  return value;
-}
 
 type MarketDataModule = 'price' | 'summaryDetail' | 'defaultKeyStatistics' | 'financialData' | 'recommendationTrend' | 'majorHoldersBreakdown' | 'netSharePurchaseActivity' | 'institutionOwnership';
 
@@ -40,23 +28,36 @@ async function quoteSummaryWithFallback(stock: Pick<IStock, 'symbol' | 'exchange
 }
 
 export async function getCoreMarketData(stock: Pick<IStock, 'symbol' | 'exchange'>) {
-  return cached(`core:${stock.exchange}:${stock.symbol}`, CORE_CACHE_MS, async () => {
-    const { yahooSymbol, result } = await quoteSummaryWithFallback(stock, [
-      'price', 'summaryDetail', 'defaultKeyStatistics', 'financialData', 'recommendationTrend',
-      'majorHoldersBreakdown', 'institutionOwnership',
-    ]);
+  const quotePromise = databaseFirstMarketData(stock, 'QUOTE', async () => {
+    const { yahooSymbol, result } = await quoteSummaryWithFallback(stock, ['price', 'summaryDetail']);
     const price = result.price;
     const summary = result.summaryDetail;
-    const statistics = result.defaultKeyStatistics;
-    const financial = result.financialData;
-    const currentPrice = financial?.currentPrice ?? price?.regularMarketPrice;
+    const currentPrice = price?.regularMarketPrice;
     const low = summary?.fiftyTwoWeekLow;
     const high = summary?.fiftyTwoWeekHigh;
-    const target = financial?.targetMeanPrice;
     const rangePositionPercent = currentPrice != null && low != null && high != null && high > low
       ? Math.max(0, Math.min(100, (currentPrice - low) / (high - low) * 100))
       : null;
-    const targetUpsidePercent = currentPrice && target != null ? (target - currentPrice) / currentPrice * 100 : null;
+    return {
+      source: 'Yahoo Finance' as const, yahooSymbol, updatedAt: new Date().toISOString(),
+      marketTime: price?.regularMarketTime?.toISOString() || null,
+      exchangeDelayMinutes: price?.exchangeDataDelayedBy ?? null,
+      currency: price?.currency || summary?.currency || 'INR', currentPrice: numberOrNull(currentPrice),
+      previousClose: numberOrNull(price?.regularMarketPreviousClose ?? summary?.previousClose),
+      change: numberOrNull(price?.regularMarketChange), changePercent: numberOrNull(price?.regularMarketChangePercent),
+      fiftyTwoWeekLow: numberOrNull(low), fiftyTwoWeekHigh: numberOrNull(high), rangePositionPercent,
+      trailingPE: numberOrNull(summary?.trailingPE), marketCap: numberOrNull(summary?.marketCap ?? price?.marketCap),
+    };
+  }, QUOTE_MAX_STALE_MS);
+
+  const fundamentalsPromise = databaseFirstMarketData(stock, 'FUNDAMENTALS', async () => {
+    const { yahooSymbol, result } = await quoteSummaryWithFallback(stock, [
+      'summaryDetail', 'defaultKeyStatistics', 'financialData', 'recommendationTrend', 'majorHoldersBreakdown', 'institutionOwnership',
+    ]);
+    const summary = result.summaryDetail;
+    const statistics = result.defaultKeyStatistics;
+    const financial = result.financialData;
+    const target = financial?.targetMeanPrice;
     const trend = result.recommendationTrend?.trend.find((item) => item.period === '0m') || result.recommendationTrend?.trend[0] || null;
     const ownership = result.institutionOwnership?.ownershipList || [];
     const ownershipChanges = ownership.map((holder) => {
@@ -67,26 +68,13 @@ export async function getCoreMarketData(stock: Pick<IStock, 'symbol' | 'exchange
     const previousInstitutionPositions = ownershipChanges.reduce((sum, item) => sum + item.previous, 0);
 
     return {
-      source: 'Yahoo Finance' as const,
-      yahooSymbol,
-      updatedAt: new Date().toISOString(),
-      marketTime: price?.regularMarketTime?.toISOString() || null,
-      exchangeDelayMinutes: price?.exchangeDataDelayedBy ?? null,
-      currency: price?.currency || summary?.currency || financial?.financialCurrency || 'INR',
-      currentPrice: numberOrNull(currentPrice),
-      previousClose: numberOrNull(price?.regularMarketPreviousClose ?? summary?.previousClose),
-      change: numberOrNull(price?.regularMarketChange),
-      changePercent: numberOrNull(price?.regularMarketChangePercent),
-      fiftyTwoWeekLow: numberOrNull(low),
-      fiftyTwoWeekHigh: numberOrNull(high),
-      rangePositionPercent,
-      trailingPE: numberOrNull(summary?.trailingPE),
+      source: 'Yahoo Finance' as const, yahooSymbol, updatedAt: new Date().toISOString(),
+      currency: summary?.currency || financial?.financialCurrency || 'INR',
       forwardPE: numberOrNull(summary?.forwardPE ?? statistics?.forwardPE),
-      marketCap: numberOrNull(summary?.marketCap ?? price?.marketCap),
       analystTarget: {
         mean: numberOrNull(target), median: numberOrNull(financial?.targetMedianPrice),
         low: numberOrNull(financial?.targetLowPrice), high: numberOrNull(financial?.targetHighPrice),
-        analystCount: numberOrNull(financial?.numberOfAnalystOpinions), upsidePercent: targetUpsidePercent,
+        analystCount: numberOrNull(financial?.numberOfAnalystOpinions),
       },
       yahooRecommendation: {
         key: financial?.recommendationKey || null,
@@ -117,13 +105,27 @@ export async function getCoreMarketData(stock: Pick<IStock, 'symbol' | 'exchange
         institutionHolderCount: ownership.length,
       },
     };
-  });
+  }, FUNDAMENTAL_MAX_STALE_MS);
+
+  const [quote, fundamentals] = await Promise.all([quotePromise, fundamentalsPromise]);
+  const target = fundamentals.analystTarget.mean;
+  const targetUpsidePercent = quote.currentPrice && target != null ? (target - quote.currentPrice) / quote.currentPrice * 100 : null;
+  return {
+    ...quote,
+    currency: quote.currency || fundamentals.currency,
+    forwardPE: fundamentals.forwardPE,
+    analystTarget: { ...fundamentals.analystTarget, upsidePercent: targetUpsidePercent },
+    yahooRecommendation: fundamentals.yahooRecommendation,
+    quality: fundamentals.quality,
+    screening: fundamentals.screening,
+    cache: { quote: quote.cache, fundamentals: fundamentals.cache },
+  };
 }
 
 export interface DailyMarketCandle { date: string; open: number; high: number; low: number; close: number; volume: number }
 
 export async function getDailyMarketHistory(stock: Pick<IStock, 'symbol' | 'exchange'>) {
-  return cached(`daily-history:${stock.exchange}:${stock.symbol}`, PRICE_HISTORY_CACHE_MS, async () => {
+  return databaseFirstMarketData(stock, 'DAILY_CHART', async () => {
     let lastError: unknown;
     for (const yahooSymbol of yahooCandidates(stock)) {
       try {
@@ -144,7 +146,7 @@ export async function getDailyMarketHistory(stock: Pick<IStock, 'symbol' | 'exch
       } catch (error) { lastError = error; }
     }
     throw lastError instanceof Error ? lastError : new Error(`Yahoo Finance price history unavailable for ${stock.symbol}`);
-  });
+  }, QUOTE_MAX_STALE_MS);
 }
 
 export interface HistoricalQualityYear {
@@ -156,7 +158,7 @@ export interface HistoricalQualityYear {
 }
 
 export async function getHistoricalQualityData(stock: Pick<IStock, 'symbol' | 'exchange'>) {
-  return cached(`history:${stock.exchange}:${stock.symbol}`, HISTORY_CACHE_MS, async () => {
+  return databaseFirstMarketData(stock, 'FINANCIAL_HISTORY', async () => {
     let lastError: unknown;
     for (const yahooSymbol of yahooCandidates(stock)) {
       try {
@@ -190,11 +192,11 @@ export async function getHistoricalQualityData(stock: Pick<IStock, 'symbol' | 'e
       } catch (error) { lastError = error; }
     }
     throw lastError instanceof Error ? lastError : new Error(`Yahoo Finance history unavailable for ${stock.symbol}`);
-  });
+  }, FUNDAMENTAL_MAX_STALE_MS);
 }
 
 export async function getAdvancedMarketData(stock: Pick<IStock, 'symbol' | 'exchange'>) {
-  return cached(`advanced:${stock.exchange}:${stock.symbol}`, ADVANCED_CACHE_MS, async () => {
+  return databaseFirstMarketData(stock, 'ADVANCED', async () => {
     const { yahooSymbol, result } = await quoteSummaryWithFallback(stock, [
       'summaryDetail', 'defaultKeyStatistics', 'majorHoldersBreakdown', 'netSharePurchaseActivity',
     ]);
@@ -223,5 +225,5 @@ export async function getAdvancedMarketData(stock: Pick<IStock, 'symbol' | 'exch
         netPercentInsiderShares: numberOrNull(insider.netPercentInsiderShares),
       } : null,
     };
-  });
+  }, FUNDAMENTAL_MAX_STALE_MS);
 }

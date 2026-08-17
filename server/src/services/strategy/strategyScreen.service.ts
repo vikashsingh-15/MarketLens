@@ -10,7 +10,8 @@ import {
   type StrategyStatus,
 } from '../../models/StrategyScreenResult.js';
 import { getCoreMarketData, getHistoricalQualityData, type HistoricalQualityYear } from '../market/yahooFinance.service.js';
-import { calculateAndSaveQuantSignals } from './quantSignal.service.js';
+import { markInsufficientHistory, markMarketDataError, markMarketDataReady } from '../stock/marketDataStatus.service.js';
+import { calculateAndSaveQuantSignals, InsufficientMarketHistoryError } from './quantSignal.service.js';
 
 export const STRATEGY_DEFINITIONS: Array<{ key: StrategyKey; name: string; inspiredBy: string; description: string }> = [
   { key: 'DEFENSIVE_VALUE', name: 'Defensive Value', inspiredBy: 'Benjamin Graham-style defensive value', description: 'Looks for low P/E and P/B, strong current liquidity, and a price below a conservative earnings-and-assets estimate.' },
@@ -120,7 +121,9 @@ export function evaluateStrategies(core: CoreData, history?: HistoryData) {
 }
 
 async function scanOne(stock: IStock & { _id: Types.ObjectId }) {
-  const core = await getCoreMarketData(stock);
+  let core: CoreData;
+  try { core = await getCoreMarketData(stock); }
+  catch (error) { await markMarketDataError(stock._id, error); throw error; }
   let history: HistoryData | undefined;
   try { history = await getHistoricalQualityData(stock); }
   catch (error) { console.warn(`Yahoo Finance history failed for ${stock.symbol}:`, error instanceof Error ? error.message : error); }
@@ -131,15 +134,24 @@ async function scanOne(stock: IStock & { _id: Types.ObjectId }) {
     { $set: { ...evaluation, source: 'Yahoo Finance', yahooSymbol: core.yahooSymbol, asOf } },
     { upsert: true },
   )));
-  try { await calculateAndSaveQuantSignals(stock, core); }
-  catch (error) { console.warn(`AI/quant signal calculation failed for ${stock.symbol}:`, error instanceof Error ? error.message : error); }
+  try {
+    await calculateAndSaveQuantSignals(stock, core);
+    await markMarketDataReady(stock._id, core.yahooSymbol);
+  } catch (error) {
+    if (error instanceof InsufficientMarketHistoryError) {
+      await markInsufficientHistory(stock._id, core.yahooSymbol, error.available, error.required);
+    } else {
+      const classified = await markMarketDataError(stock._id, error);
+      console.warn(`Market-data ${classified.code.toLowerCase()} for ${stock.symbol}: ${classified.message}`);
+    }
+  }
 }
 
 const onDemandScans = new Map<string, Promise<void>>();
 
 export async function refreshStockStrategyScreen(symbol: string) {
   const normalizedSymbol = symbol.trim().toUpperCase();
-  const stock = await Stock.findOne({ symbol: normalizedSymbol }).lean();
+  const stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol: normalizedSymbol }, { aliases: normalizedSymbol }] }).lean();
   if (!stock) return null;
   let scan = onDemandScans.get(normalizedSymbol);
   if (!scan) {
@@ -151,18 +163,23 @@ export async function refreshStockStrategyScreen(symbol: string) {
 }
 
 async function selectUniverse(limit: number, symbols?: string[]) {
-  if (symbols?.length) return Stock.find({ symbol: { $in: symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean) } }).limit(limit).lean();
+  const now = new Date();
+  const eligible = {
+    active: { $ne: false },
+    $or: [{ nextDataRetryAt: { $exists: false } }, { nextDataRetryAt: null }, { nextDataRetryAt: { $lte: now } }],
+  };
+  if (symbols?.length) return Stock.find({ ...eligible, symbol: { $in: symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean) } }).limit(limit).lean();
   const recommendedIds = await Recommendation.distinct('stock');
   const screenedIds = await StrategyScreenResult.distinct('stock');
   const quantScreenedIds = await QuantSignalResult.distinct('stock');
-  const selected = await Stock.find({ _id: { $in: recommendedIds, $nin: quantScreenedIds } }).sort({ symbol: 1 }).limit(limit).lean();
+  const selected = await Stock.find({ ...eligible, _id: { $in: recommendedIds, $nin: quantScreenedIds } }).sort({ symbol: 1 }).limit(limit).lean();
   if (selected.length >= limit) return selected;
   let chosen = selected.map((stock) => stock._id);
-  const missingQuant = await Stock.find({ _id: { $in: screenedIds, $nin: [...chosen, ...quantScreenedIds] } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
+  const missingQuant = await Stock.find({ ...eligible, _id: { $in: screenedIds, $nin: [...chosen, ...quantScreenedIds] } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
   selected.push(...missingQuant);
   if (selected.length >= limit) return selected;
   chosen = selected.map((stock) => stock._id);
-  const unseen = await Stock.find({ _id: { $nin: [...chosen, ...screenedIds] } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
+  const unseen = await Stock.find({ ...eligible, _id: { $nin: [...chosen, ...screenedIds] } }).sort({ symbol: 1 }).limit(limit - selected.length).lean();
   selected.push(...unseen);
   if (selected.length >= limit) return selected;
   const refreshBefore = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -172,7 +189,7 @@ async function selectUniverse(limit: number, symbols?: string[]) {
     { $sort: { lastScanned: 1 } },
     { $limit: limit - selected.length },
   ]);
-  const staleStocks = await Stock.find({ _id: { $in: staleIds.map((item) => item._id) } }).lean();
+  const staleStocks = await Stock.find({ ...eligible, _id: { $in: staleIds.map((item) => item._id) } }).lean();
   const staleOrder = new Map(staleIds.map((item, index) => [String(item._id), index]));
   staleStocks.sort((a, b) => (staleOrder.get(String(a._id)) || 0) - (staleOrder.get(String(b._id)) || 0));
   selected.push(...staleStocks);
@@ -219,14 +236,15 @@ export async function strategyScreenOverview(query: { strategy?: string; status?
       { $group: { _id: { strategy: '$strategy', status: '$status' }, count: { $sum: 1 } } },
     ]),
     StrategyScreenResult.distinct('stock'),
-    Stock.countDocuments(),
+    Stock.countDocuments({ active: { $ne: false } }),
     StrategyScreenResult.findOne().sort({ asOf: -1 }).select('asOf').lean(),
   ]);
   return { strategies: STRATEGY_DEFINITIONS, results, counts, coverage: { scannedStocks: coveredStockIds.length, totalStocks: stockCount }, lastUpdated: newest?.asOf || null };
 }
 
 export async function stockStrategyScreens(symbol: string) {
-  const stock = await Stock.findOne({ symbol: symbol.toUpperCase() }).select('_id').lean();
+  const normalized = symbol.toUpperCase();
+  const stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol: normalized }, { aliases: normalized }] }).select('_id').lean();
   if (!stock) return null;
   return StrategyScreenResult.find({ stock: stock._id }).sort({ score: -1 }).lean();
 }

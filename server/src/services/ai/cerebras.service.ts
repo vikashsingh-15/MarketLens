@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '../../config/env.js';
 
 const ratingSchema = z.enum(['BUY', 'HOLD', 'SELL']);
+const sentimentSchema = z.enum(['BULLISH', 'BEARISH', 'NEUTRAL']);
 const extractionSchema = z.object({
   containsRecommendation: z.boolean().optional(),
   company: z.string().nullish(),
@@ -13,27 +14,43 @@ const extractionSchema = z.object({
   targetPrice: z.number().nonnegative().nullish(),
   previousTargetPrice: z.number().nonnegative().nullish(),
   confidence: z.number().min(0).max(1).nullish(),
+  sentimentLabel: sentimentSchema.nullish(),
+  sentimentScore: z.number().min(-1).max(1).nullish(),
+  sentimentConfidence: z.number().min(0).max(1).nullish(),
+  sentimentReason: z.string().max(280).nullish(),
+  mentionedTickers: z.array(z.string()).max(20).nullish(),
+  mentionedCompanies: z.array(z.string()).max(20).nullish(),
 }).transform(({ rating, ...extraction }) => {
   const recommendation = extraction.recommendation ?? rating ?? null;
+  const sentimentScore = Math.max(-1, Math.min(1, extraction.sentimentScore ?? 0));
+  const sentimentLabel = sentimentScore > 0.15 ? 'BULLISH' as const : sentimentScore < -0.15 ? 'BEARISH' as const : 'NEUTRAL' as const;
   return {
     ...extraction,
     containsRecommendation: extraction.containsRecommendation
       ?? Boolean(extraction.broker && recommendation && (extraction.ticker || extraction.company)),
     recommendation,
     confidence: extraction.confidence ?? 0.5,
+    sentimentLabel,
+    sentimentScore,
+    sentimentConfidence: extraction.sentimentConfidence ?? 0.5,
+    sentimentReason: extraction.sentimentReason || 'No concise sentiment explanation was returned.',
+    mentionedTickers: [...new Set(extraction.mentionedTickers || [])],
+    mentionedCompanies: [...new Set(extraction.mentionedCompanies || [])],
   };
 });
 export type RecommendationExtraction = z.infer<typeof extractionSchema>;
 
 const SYSTEM_PROMPT = `You extract stock analyst recommendations from financial news, primarily Indian market news.
 Return valid JSON only, with no markdown.
-Return exactly these JSON keys: containsRecommendation, company, ticker, broker, recommendation, targetPrice, previousTargetPrice, confidence.
+Return exactly these JSON keys: containsRecommendation, company, ticker, broker, recommendation, targetPrice, previousTargetPrice, confidence, sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, mentionedTickers, mentionedCompanies.
 The recommendation value must be BUY, HOLD, SELL, or null. Use recommendation as the key name, never rating.
 Use null for unknown optional values and a confidence number from 0 to 1.
 The publisher reporting the article is NOT necessarily the broker. Do not invent missing information.
 Set containsRecommendation=true only when an institutional broker or research firm is explicitly named together with a stock rating. Individual expert commentary, technical trading ideas, and generic stocks-to-watch articles are not broker recommendations.
 Normalize equivalent positive ratings to BUY, neutral ratings to HOLD, and negative ratings to SELL.
-When no explicit broker recommendation exists, return {"containsRecommendation":false,"company":null,"ticker":null,"broker":null,"recommendation":null,"targetPrice":null,"previousTargetPrice":null,"confidence":0}.`;
+Classify the article's likely effect on the Indian equity market as BULLISH, BEARISH, or NEUTRAL. sentimentScore must be between -1 and +1, where -1 is strongly bearish, 0 is balanced/irrelevant, and +1 is strongly bullish. Base it on concrete economic, earnings, policy, demand, risk, and price-impact information; do not treat dramatic wording alone as sentiment.
+List only explicitly mentioned listed-company tickers and company names. Do not invent a ticker from an ambiguous acronym.
+When no explicit broker recommendation exists, set the recommendation fields to null while still returning sentiment and mentioned-stock fields.`;
 
 class CerebrasService {
   private client: Cerebras | null = null;
@@ -44,7 +61,7 @@ class CerebrasService {
     return this.client;
   }
 
-  async extract(text: string): Promise<RecommendationExtraction> {
+  async analyzeArticle(text: string): Promise<RecommendationExtraction> {
     const completion = await this.getClient().chat.completions.create({
       model: env.cerebrasModel,
       messages: [
@@ -64,10 +81,12 @@ class CerebrasService {
         hasBroker: Boolean(parsed.broker),
         hasRecommendation: Boolean(parsed.recommendation),
       });
-      return { containsRecommendation: false, recommendation: null, confidence: parsed.confidence };
+      return { ...parsed, containsRecommendation: false, recommendation: null };
     }
     return parsed;
   }
+
+  async extract(text: string) { return this.analyzeArticle(text); }
 }
 
 export const cerebrasService = new CerebrasService();

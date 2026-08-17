@@ -63,7 +63,19 @@ Prerequisites: Node.js 20+, npm, and a local or hosted MongoDB database.
 
 Open `http://localhost:5173`. The API runs at `http://localhost:8000`.
 
-The initialization command upserts 10 stocks, 8 brokers, and 3 real RSS publishers. It never creates articles or recommendations; those come only from live ingestion.
+The initialization command upserts curated aliases, brokers, and real RSS publishers. Startup then reconciles the full official NSE equity master. It never creates articles or recommendations; those come only from live ingestion.
+
+## Stock-master lifecycle
+
+MarketLens downloads the official NSE equity master, symbol-change history, and company-name history at startup and every weekday. Stocks are reconciled by ISIN rather than treating a mutable ticker as permanent identity.
+
+- Symbol changes preserve old tickers in `symbolHistory` and aliases.
+- Superseded records remain available for historical recommendations but are excluded from live scans.
+- A stock missing from one validated master is held for confirmation; two consecutive misses mark it inactive.
+- Incomplete or unexpectedly small NSE downloads never deactivate existing stocks.
+- Quote-provider failures, insufficient candle history, and temporary network errors have separate statuses and retry windows.
+
+Run a manual reconciliation with `npm run stocks:sync`. Authenticated users can inspect current problems at `GET /api/stocks/data-health`.
 
 ## Environment variables
 
@@ -150,6 +162,7 @@ Only health and authentication entry routes are public. Application routes requi
 | GET | `/api/dashboard/hot-stocks` | All stocks ranked by unique brokers |
 | GET | `/api/stocks` | List stocks |
 | GET | `/api/stocks/search?q=tcs` | Search stock names, symbols, aliases |
+| GET | `/api/stocks/data-health` | Stock-master freshness, inactive symbols, provider errors, and candle-history gaps |
 | GET | `/api/stocks/:symbol` | Stock and analytics |
 | GET | `/api/stocks/:symbol/recommendations` | Stock recommendations |
 | GET | `/api/recommendations` | Filterable recommendations |
@@ -168,5 +181,6 @@ npm run dev          # run Vite and Express together
 npm run build        # type-check and production-build both apps
 npm run init:data    # initialize stocks, brokers, and real RSS publishers
 npm run ingest       # fetch and process live RSS news immediately
+npm run stocks:sync  # reconcile NSE stocks, ISINs, symbol changes, and inactive securities
 npm run clean:legacy-demo # one-time removal of records from the former sample generator
 ```

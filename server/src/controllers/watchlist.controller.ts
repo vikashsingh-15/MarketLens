@@ -14,13 +14,15 @@ export async function getWatchlist(req: Request, res: Response) {
   res.json(stocks.map((stock) => ({ stock, analytics: bySymbol.get(stock.symbol) || null })));
 }
 export async function addToWatchlist(req: Request, res: Response) {
-  const stock = await Stock.findOne({ symbol: String(req.params.symbol).toUpperCase() });
+  const symbol = String(req.params.symbol).toUpperCase();
+  const stock = await Stock.findOne({ active: { $ne: false }, $or: [{ symbol }, { aliases: symbol }] });
   if (!stock) return res.status(404).json({ message: 'Stock not found' });
   await Watchlist.updateOne({ user: req.user!._id }, { $setOnInsert: { user: req.user!._id }, $addToSet: { stocks: stock._id } }, { upsert: true });
   res.status(201).json({ message: `${stock.symbol} added to watchlist` });
 }
 export async function removeFromWatchlist(req: Request, res: Response) {
-  const stock = await Stock.findOne({ symbol: String(req.params.symbol).toUpperCase() });
+  const symbol = String(req.params.symbol).toUpperCase();
+  const stock = await Stock.findOne({ $or: [{ symbol }, { aliases: symbol }] });
   if (!stock) return res.status(404).json({ message: 'Stock not found' });
   await Watchlist.updateOne({ user: req.user!._id }, { $pull: { stocks: stock._id } });
   res.json({ message: `${stock.symbol} removed from watchlist` });

@@ -10,7 +10,10 @@ async function bootstrap() {
     await connectDatabase();
     const referenceData = await ensureReferenceData();
     console.log(`Reference configuration ready: ${referenceData.stocks} stocks, ${referenceData.brokers} brokers, ${referenceData.publishers} RSS publishers`);
-    try { console.log(`Official NSE stock master synchronized: ${await syncNseStocks()} equities`); }
+    try {
+      const stockSync = await syncNseStocks();
+      console.log('Official NSE stock master synchronized:', stockSync);
+    }
     catch (error) { console.warn('NSE stock master sync failed; continuing with existing stocks.', error); }
     const server = app.listen(env.port, () => console.log(`MarketLens API running at http://localhost:${env.port}`));
     const agenda = await startAgenda();

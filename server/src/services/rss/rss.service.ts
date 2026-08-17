@@ -7,11 +7,23 @@ import { extract } from '@extractus/article-extractor';
 import { Publisher } from '../../models/Publisher.js';
 import { Article } from '../../models/Article.js';
 import { cerebrasService } from '../ai/cerebras.service.js';
-import { resolveStock } from '../stock/normalization.service.js';
+import { resolveMentionedStocks, resolveStock } from '../stock/normalization.service.js';
 import { resolveBroker } from '../broker/normalization.service.js';
 import { saveRecommendation } from '../recommendation/recommendation.service.js';
+import { fallbackNewsSentiment } from '../news/newsSentiment.service.js';
 
 const parser = new Parser();
+const ITEMS_PER_FEED = 12;
+const MAX_ANALYSES_PER_RUN = 100;
+const FALLBACK_RETRY_MS = 60 * 60 * 1000;
+let activeMarketNewsScan: Promise<MarketNewsSummary> | null = null;
+
+type ProcessingOutcome = 'recommendation-created' | 'recommendation-duplicate' | 'normalization-missed' | 'not-a-recommendation' | 'sentiment-fallback';
+type MarketNewsSummary = {
+  publishers: number; feedsAttempted: number; feedsCompleted: number; feedItems: number; webItems: number;
+  articlesAdded: number; articlesRetried: number; sentimentAnalyzed: number; sentimentFallbacks: number;
+  stocksMentioned: number; recommendationsCreated: number; duplicates: number; normalizationMisses: number; errors: number;
+};
 
 function requestErrorMessage(error: unknown) {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : 'Unknown error';
@@ -30,18 +42,29 @@ async function fetchArticleText(url: string) {
   } catch (error) { console.warn(`Article webpage could not be scraped: ${url}`); return ''; }
 }
 
-async function processArticle(article: InstanceType<typeof Article>) {
-  try {
-    let text = `${article.title}\n${article.description || ''}`.trim();
+async function processArticle(article: InstanceType<typeof Article>): Promise<ProcessingOutcome> {
+  let text = `${article.title}\n${article.description || ''}`.trim();
+  if (article.content) text += `\n${article.content}`;
+  else {
     const content = await fetchArticleText(article.url);
     if (content) { article.content = content.slice(0, 14000); text += `\n${article.content}`; }
-    const extraction = await cerebrasService.extract(text);
+  }
+  try {
+    const extraction = await cerebrasService.analyzeArticle(text);
+    const mentionedStocks = await resolveMentionedStocks(text, extraction.mentionedTickers, extraction.mentionedCompanies);
+    article.sentimentProcessed = true;
+    article.sentimentLabel = extraction.sentimentLabel;
+    article.sentimentScore = extraction.sentimentScore;
+    article.sentimentConfidence = extraction.sentimentConfidence;
+    article.sentimentReason = extraction.sentimentReason;
+    article.sentimentMethod = 'CEREBRAS';
+    article.mentionedStocks = mentionedStocks.map((stock) => stock._id);
+    article.analyzedAt = new Date();
     if (extraction.containsRecommendation) {
       const [stock, broker] = await Promise.all([resolveStock(extraction.ticker, extraction.company), resolveBroker(extraction.broker)]);
       if (stock && broker && extraction.recommendation) {
         const result = await saveRecommendation({ stockId: stock._id, brokerId: broker._id, articleId: article._id, symbol: stock.symbol, brokerName: broker.name, recommendation: extraction.recommendation, targetPrice: extraction.targetPrice ?? undefined, previousTargetPrice: extraction.previousTargetPrice ?? undefined, date: article.publishedAt, confidence: extraction.confidence });
-        article.processed = true;
-        await article.save();
+        article.processed = true; await article.save();
         return result.created ? 'recommendation-created' : 'recommendation-duplicate';
       }
       console.warn(`Recommendation could not be normalized: ${article.url} (stock=${extraction.ticker || extraction.company || 'unknown'}, broker=${extraction.broker || 'unknown'})`);
@@ -50,21 +73,39 @@ async function processArticle(article: InstanceType<typeof Article>) {
     await article.save();
     return extraction.containsRecommendation ? 'normalization-missed' : 'not-a-recommendation';
   } catch (error) {
-    console.error(`Article processing failed: ${article.url}`, error);
-    return 'processing-error';
+    const fallback = fallbackNewsSentiment(text);
+    const mentionedStocks = await resolveMentionedStocks(text);
+    Object.assign(article, fallback, {
+      sentimentProcessed: true,
+      mentionedStocks: mentionedStocks.map((stock) => stock._id),
+      analyzedAt: new Date(),
+    });
+    await article.save();
+    console.warn(`AI article analysis failed; saved fallback sentiment for ${article.url}:`, error instanceof Error ? error.message : error);
+    return 'sentiment-fallback';
   }
 }
 
 export async function fetchMarketNews() {
+  if (activeMarketNewsScan) return activeMarketNewsScan;
+  activeMarketNewsScan = runMarketNewsScan().finally(() => { activeMarketNewsScan = null; });
+  return activeMarketNewsScan;
+}
+
+async function runMarketNewsScan(): Promise<MarketNewsSummary> {
   const publishers = await Publisher.find({ enabled: true });
-  const summary = { publishers: publishers.length, feedItems: 0, webItems: 0, articlesAdded: 0, articlesRetried: 0, recommendationsCreated: 0, duplicates: 0, normalizationMisses: 0, errors: 0 };
+  const summary: MarketNewsSummary = { publishers: publishers.length, feedsAttempted: 0, feedsCompleted: 0, feedItems: 0, webItems: 0, articlesAdded: 0, articlesRetried: 0, sentimentAnalyzed: 0, sentimentFallbacks: 0, stocksMentioned: 0, recommendationsCreated: 0, duplicates: 0, normalizationMisses: 0, errors: 0 };
+  let analysesUsed = 0;
   if (!publishers.length) console.warn('No enabled RSS publishers found. Run npm run init:data first.');
   for (const publisher of publishers) {
-    if (!publisher.rssUrl) continue;
-    try {
-      const feed = await parser.parseURL(publisher.rssUrl);
-      console.log(`RSS ${publisher.name}: received ${feed.items.length} items`);
-      for (const item of feed.items.slice(0, 20)) {
+    const feedUrls = [...new Set([publisher.rssUrl, ...(publisher.rssUrls || [])].filter((url): url is string => Boolean(url)))];
+    for (const feedUrl of feedUrls) {
+      summary.feedsAttempted++;
+      try {
+        const feed = await parser.parseURL(feedUrl);
+        summary.feedsCompleted++;
+        console.log(`RSS ${publisher.name}: received ${feed.items.length} items from ${feedUrl}`);
+        for (const item of feed.items.slice(0, ITEMS_PER_FEED)) {
         const url = item.link || item.guid;
         if (!url || !item.title) continue;
         summary.feedItems++;
@@ -73,19 +114,26 @@ export async function fetchMarketNews() {
           if (!article) {
             article = await Article.create({ publisher: publisher._id, title: item.title, url, description: item.contentSnippet || item.content || item.summary, publishedAt: new Date(item.isoDate || item.pubDate || Date.now()), processed: false });
             summary.articlesAdded++;
-          } else if (article.processed) {
+          } else if (article.processed && article.sentimentProcessed) {
+            continue;
+          } else if (article.sentimentMethod === 'LEXICON_FALLBACK' && article.analyzedAt && Date.now() - article.analyzedAt.getTime() < FALLBACK_RETRY_MS) {
             continue;
           } else {
             summary.articlesRetried++;
           }
+          if (analysesUsed >= MAX_ANALYSES_PER_RUN) continue;
+          analysesUsed++;
           const outcome = await processArticle(article);
           if (outcome === 'recommendation-created') summary.recommendationsCreated++;
           if (outcome === 'recommendation-duplicate') summary.duplicates++;
           if (outcome === 'normalization-missed') summary.normalizationMisses++;
-          if (outcome === 'processing-error') summary.errors++;
+          if (outcome === 'sentiment-fallback') { summary.sentimentFallbacks++; summary.errors++; }
+          else summary.sentimentAnalyzed++;
+          summary.stocksMentioned += article.mentionedStocks.length;
         } catch (error) { summary.errors++; console.error(`RSS item failed: ${url}`, error); }
       }
-    } catch (error) { summary.errors++; console.error(`RSS feed failed: ${publisher.name}`, error); }
+      } catch (error) { summary.errors++; console.error(`RSS feed failed: ${publisher.name} (${feedUrl})`, error); }
+    }
   }
   const etMarkets = publishers.find((publisher) => publisher.name === 'ET Markets');
   if (etMarkets) await scrapeEtMarketsRecommendations(etMarkets, summary);
@@ -157,7 +205,7 @@ async function scrapeMoneycontrolStockIdeas(publisher: InstanceType<typeof Publi
       if (outcome === 'recommendation-created') summary.recommendationsCreated++;
       if (outcome === 'recommendation-duplicate') summary.duplicates++;
       if (outcome === 'normalization-missed') summary.normalizationMisses++;
-      if (outcome === 'processing-error') summary.errors++;
+      if (outcome === 'sentiment-fallback') summary.errors++;
     } catch (error) { summary.errors++; console.error(`Moneycontrol recommendation failed: ${url}`, error); }
   }
   return [...resolvedSymbols];
