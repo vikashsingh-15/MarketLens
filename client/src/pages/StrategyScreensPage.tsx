@@ -51,7 +51,7 @@ export function StrategyScreensPage() {
   const refresh = async () => {
     setRefreshing(true); setError(''); setMessage('');
     try {
-      const { data } = await api.post<{ completed: number; errors: unknown[] }>('/strategy-screens/refresh', { limit: 20 });
+      const { data } = await api.post<{ completed: number; errors: unknown[] }>('/strategy-screens/refresh', { limit: 100 });
       setMessage(`Updated ${data.completed} stocks${data.errors.length ? `; ${data.errors.length} could not be fetched` : ''}.`);
       await load();
     } catch (refreshError) { setError(getApiErrorMessage(refreshError, 'The strategy scan could not be completed.')); }
@@ -70,10 +70,10 @@ export function StrategyScreensPage() {
 
   if (loading) return <Loading/>;
   return <>
-    <div className="page-heading"><div><p className="eyebrow">Rule-based equity research</p><h1>Strategy Screens</h1><p>Explainable valuation, growth, quality, and consistency checks using Yahoo Finance data.</p></div><button className="sync-button" onClick={refresh} disabled={refreshing}><RefreshCw size={16} className={refreshing ? 'spin' : ''}/>{refreshing ? 'Updating 20 stocks…' : 'Update next batch now'}</button></div>
+    <div className="page-heading"><div><p className="eyebrow">Rule-based equity research</p><h1>Strategy Screens</h1><p>Explainable valuation, growth, quality, and consistency checks using Yahoo Finance data.</p></div><button className="sync-button" onClick={refresh} disabled={refreshing}><RefreshCw size={16} className={refreshing ? 'spin' : ''}/>{refreshing ? 'Updating 100 stocks…' : 'Update next batch now'}</button></div>
     {message && <div className="sync-status success">{message}</div>}
     {error && <div className="sync-status error">{error}</div>}
-    {overview && <div className="strategy-coverage"><ScanSearch size={18}/><div><strong>{overview.coverage.scannedStocks} of {overview.coverage.totalStocks} stocks scanned</strong><small>{overview.lastUpdated ? `Last updated ${new Date(overview.lastUpdated).toLocaleString('en-IN')}` : 'No completed scan yet'} · Automatic 60-stock batches every 5 minutes · Daily rolling refresh after initial coverage · Manual update is optional</small></div></div>}
+    {overview && <div className="strategy-coverage"><ScanSearch size={18}/><div><strong>{overview.coverage.scannedStocks} of {overview.coverage.totalStocks} stocks scanned</strong><small>{overview.lastUpdated ? `Last updated ${new Date(overview.lastUpdated).toLocaleString('en-IN')}` : 'No completed scan yet'} · Automatic 100-stock batches every 3 minutes · Daily rolling refresh after initial coverage · Manual update is optional</small></div></div>}
     <Link to="/ai-signals" className="ai-lab-banner"><span><BrainCircuit size={21}/></span><div><strong>AI &amp; Quant Signals</strong><small>Explore Mean Reversion, Multi-Factor, Trend Breakout, Smart Money, Adaptive ML, and their regime-aware consensus.</small></div><ChevronRight size={18}/></Link>
 
     <div className="strategy-selector">{overview?.strategies.map((strategy) => {

@@ -22,6 +22,8 @@ const supplementalStocks = [
   { symbol: 'GMRAIRPORT', companyName: 'GMR Airports Limited', exchange: 'NSE', aliases: ['GMR Infra'] },
 ] as const;
 
+export const REFERENCE_STOCK_SYMBOLS = [...stocks.map(([symbol]) => symbol), ...supplementalStocks.map((stock) => stock.symbol)];
+
 const brokers = [
   ['Jefferies', ['Jefferies India', 'Jefferies Financial']], ['Nomura', ['Nomura India']],
   ['CLSA', ['CLSA India']], ['Morgan Stanley', ['Morgan Stanley India']],

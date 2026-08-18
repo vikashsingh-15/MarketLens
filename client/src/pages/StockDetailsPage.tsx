@@ -1,4 +1,4 @@
-import { Activity, BookmarkPlus, BrainCircuit, Check, Gauge, RefreshCw, ShieldCheck, Target, Users, WalletCards } from 'lucide-react';
+import { Activity, BookmarkPlus, BrainCircuit, Check, ChevronDown, ChevronUp, Gauge, RefreshCw, ShieldCheck, Target, Users, WalletCards } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
@@ -51,6 +51,7 @@ export function StockDetailsPage() {
   const [quantLoading, setQuantLoading] = useState(true);
   const [quantError, setQuantError] = useState('');
   const [added, setAdded] = useState(false);
+  const [recommendationsExpanded, setRecommendationsExpanded] = useState(false);
   const [dateRange, setDateRange] = useState<DateRangeValue>(ALL_DATE_RANGE);
 
   useEffect(() => {
@@ -135,6 +136,7 @@ export function StockDetailsPage() {
   const add = async () => { await api.post(`/watchlist/${symbol}`); setAdded(true); };
   const priceChangePositive = (marketData?.changePercent || 0) >= 0;
   const rangePosition = marketData?.rangePositionPercent == null ? 0 : Math.max(0, Math.min(100, marketData.rangePositionPercent));
+  const dayRangePosition = marketData?.dayRangePositionPercent == null ? 0 : Math.max(0, Math.min(100, marketData.dayRangePositionPercent));
   const trend = marketData?.yahooRecommendation.trend;
 
   return <>
@@ -153,6 +155,7 @@ export function StockDetailsPage() {
           <article className="market-metric"><small>Market Cap</small><strong>{marketCurrency(marketData.marketCap, marketData.currency, true)}</strong><p>Company size and liquidity context</p></article>
           <article className="market-metric target"><small>Consensus Target</small><strong>{marketCurrency(marketData.analystTarget.mean, marketData.currency)}</strong><span className={(marketData.analystTarget.upsidePercent || 0) >= 0 ? 'buy-text' : 'sell-text'}>{percentPoints(marketData.analystTarget.upsidePercent)} upside/downside</span><p>{marketData.analystTarget.analystCount ?? 0} Yahoo analyst opinions</p></article>
           <article className="market-metric range"><small>52-Week Range</small><div className="range-track"><span style={{ left: `${rangePosition}%` }}/></div><div className="range-labels"><em>{marketCurrency(marketData.fiftyTwoWeekLow, marketData.currency)}</em><strong>{rangePosition.toFixed(0)}%</strong><em>{marketCurrency(marketData.fiftyTwoWeekHigh, marketData.currency)}</em></div><p>{rangePosition < 35 ? 'Trading nearer its 52-week low' : rangePosition > 65 ? 'Trading nearer its 52-week high' : 'Trading near the middle of its yearly range'}</p></article>
+          <article className="market-metric day-range"><small>Day Range &amp; Volume</small><div className="range-track"><span style={{ left: `${dayRangePosition}%` }}/></div><div className="range-labels"><em>{marketCurrency(marketData.dayLow, marketData.currency)}</em><strong>{dayRangePosition.toFixed(0)}%</strong><em>{marketCurrency(marketData.dayHigh, marketData.currency)}</em></div><p>Volume {compactNumber(marketData.volume)} shares · Avg {compactNumber(marketData.averageVolume)}</p></article>
         </div>
         <div className="yahoo-trend"><div><small>Yahoo Analyst Opinion</small><strong>{marketData.yahooRecommendation.key?.replaceAll('_', ' ') || 'Not available'}</strong><p>A separate opinion from MarketLens broker consensus</p></div>{trend ? <div className="trend-tally"><span className="strong-buy"><b>{trend.strongBuy}</b>Strong Buy</span><span className="buy"><b>{trend.buy}</b>Buy</span><span className="hold"><b>{trend.hold}</b>Hold</span><span className="sell"><b>{trend.sell}</b>Sell</span><span className="strong-sell"><b>{trend.strongSell}</b>Strong Sell</span></div> : <span className="metric-unavailable">No analyst trend available</span>}</div>
       </section>
@@ -208,7 +211,7 @@ export function StockDetailsPage() {
     <DateRangeFilter value={dateRange} onChange={setDateRange}/>
     <div className="detail-stats"><div><small>Consensus</small>{a ? <RecommendationBadge value={a.consensus}/> : dash}</div><div><small>Unique Brokers</small><strong><Users size={18}/>{a?.uniqueBrokerCount || 0}</strong></div><div><small>BUY %</small><strong className="buy-text">{a?.buyPercentage || 0}%</strong></div><div><small>HOLD %</small><strong>{a?.holdPercentage || 0}%</strong></div><div><small>SELL %</small><strong className="sell-text">{a?.sellPercentage || 0}%</strong></div><div><small>Median Target</small><strong><Target size={18}/>{formatCurrency(a?.medianTarget)}</strong></div></div>
     <div className="detail-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h2>Rating Distribution</h2><p>{a?.totalRecommendations || 0} broker recommendations</p></div></div><div className="chart-row"><ResponsiveContainer width="55%" height={220}><PieChart><Pie data={chart} dataKey="value" nameKey="name" innerRadius={62} outerRadius={92} paddingAngle={3}>{chart.map((entry) => <Cell key={entry.name} fill={entry.color}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer><div className="chart-legend">{chart.map((item) => <div key={item.name}><span style={{ background: item.color }}/><strong>{item.name}</strong><em>{item.value}</em></div>)}</div></div></section><section className="panel target-panel"><div className="panel-heading"><div><h2>MarketLens Target Snapshot</h2><p>Based on published broker targets</p></div></div><div className="target-value"><small>Median price target</small><strong>{formatCurrency(a?.medianTarget)}</strong><p>Average: {formatCurrency(a?.averageTarget)}</p></div></section></div>
-    <section className="panel"><div className="panel-heading"><div><h2>Broker Recommendations</h2><p>{recommendations.length} calls from {a?.uniqueBrokerCount || 0} brokers across {publisherCount} publishers</p></div></div><RecommendationsTable recommendations={recommendations} showPrevious/></section>
+    <section className="panel"><div className="panel-heading"><div><h2>Broker Recommendations</h2><p>{recommendations.length} calls from {a?.uniqueBrokerCount || 0} brokers across {publisherCount} publishers</p></div></div><RecommendationsTable recommendations={recommendationsExpanded ? recommendations : recommendations.slice(0, 5)} showPrevious/>{recommendations.length > 5 && <button type="button" className="expand-button" onClick={() => setRecommendationsExpanded((value) => !value)}>{recommendationsExpanded ? <><ChevronUp size={14}/>Show less</> : <><ChevronDown size={14}/>Show more ({recommendations.length - 5} more)</>}</button>}</section>
     <div className="market-data-disclaimer"><WalletCards size={14}/>Yahoo Finance metrics are third-party data supplied through an unofficial API and may be delayed or unavailable. Verify material figures before investing.</div>
   </>;
 }

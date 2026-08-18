@@ -1,0 +1,374 @@
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/markets/india-inc-delivers-strongest-earnings-in-10-quarters-markets-stay-in-the-red/article71356089.ece: 429 We're experiencing high traffic right now! Please try again soon.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/markets/sensex-nifty50-today-stock-market-live-updates-13th-august-2026/article71337670.ece: [
+  {
+    "origin": "array",
+    "code": "too_big",
+    "maximum": 20,
+    "inclusive": true,
+    "path": [
+      "mentionedCompanies"
+    ],
+    "message": "Too big: expected array to have <=20 items"
+  }
+]
+BSE calendar range failed: 19/12/2026 to 18/01/2027 Parse Error: Unexpected whitespace after header value
+RSS item failed: https://www.cnbctv18.com/business/companies/sunil-bharti-mittal-to-step-down-as-airtel-payments-bank-chairman-shabnam-sinha-to-take-over-19971123.htm VersionError: No matching document found for id "6a82f9f7cda05d8a85376770" version 0 modifiedPaths "content, sentimentProcessed, sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 1)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11) {
+  version: 0,
+  modifiedPaths: [
+    'content',
+    'sentimentProcessed',
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+RSS item failed: https://www.thehindubusinessline.com/portfolio/news-analysis/are-specialty-chemical-stocks-getting-a-free-pass/article67366475.ece VersionError: No matching document found for id "6a82ef5d4d99fc3a42b185c9" version 1 modifiedPaths "sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 3)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11) {
+  version: 1,
+  modifiedPaths: [
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+AI article analysis failed; saved fallback sentiment for https://www.thehindu.com/news/national/maharashtra/granite-stones-fall-at-mumbai-metro-9-site-contractor-consultants-fined-125-crore/article71355900.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+BSE calendar range failed: 17/08/2026 to 16/09/2026 Parse Error: Unexpected whitespace after header value
+AI article analysis failed; saved fallback sentiment for https://economictimes.indiatimes.com/markets/bonds/india-bonds-sink-on-rbis-early-close-of-fx-swap-facility/articleshow/133296451.cms: 429 Tokens per minute limit exceeded - too many tokens processed.
+RSS item failed: https://economictimes.indiatimes.com/markets/digital-real-estate/realty-news/puravankara-q1-results-revenue-surges-63-to-rs-877-crore-pat-at-rs-25-crore/articleshow/133296526.cms VersionError: No matching document found for id "6a82fff5672ca8d739c67e57" version 0 modifiedPaths "content, sentimentProcessed, sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 0)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11)
+    at async Object.fn (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\jobs\marketNews.job.ts:5:52) {
+  version: 0,
+  modifiedPaths: [
+    'content',
+    'sentimentProcessed',
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/while-indian-bond-investors-cheer/article67339030.ece: [
+  {
+    "origin": "string",
+    "code": "too_big",
+    "maximum": 280,
+    "inclusive": true,
+    "path": [
+      "sentimentReason"
+    ],
+    "message": "Too big: expected string to have <=280 characters"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/cipla-and-dr-reddy-q1fy24-results-highlight-tailwinds-for-pharma-sector/article67128325.ece: 429 We're experiencing high traffic right now! Please try again soon.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/india-us-germany-uk-france-japan-and-china-insights-from-imf-database-on-debt-in-major-economies/article67214103.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/how-gencos-are-readying-for-energy-transition/article67162775.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/how-shareholders-got-a-premium-for-holding-same-ril-shares-indirectly/article67102657.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/do-you-own-any-of-the-best-performing-stock-sips-find-out-here/article67010963.ece: [
+  {
+    "origin": "array",
+    "code": "too_big",
+    "maximum": 20,
+    "inclusive": true,
+    "path": [
+      "mentionedCompanies"
+    ],
+    "message": "Too big: expected array to have <=20 items"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/dr-lal-pathlabs-metropolis-and-thyrocare-why-shares-underperformed-last-year-and-should-you-buy-now/article67018993.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/it-services-should-you-bet-on-the-new-members-in-the-billion-dollar-club/article66821017.ece: Request timed out.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/mankind-pharma-listing-india-first-premium-to-the-fore/article66829956.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/gaja-alternative-asset-management-ipo-review-valuation-risks-investment-call/article71348833.ece: 429 We're experiencing high traffic right now! Please try again soon.
+BSE calendar range failed: 17/07/2026 to 16/08/2026 Parse Error: Unexpected whitespace after header value
+BSE calendar range failed: 18/10/2026 to 17/11/2026 Parse Error: Unexpected whitespace after header value
+BSE calendar range failed: 19/12/2026 to 18/01/2027 Parse Error: Unexpected whitespace after header value
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/markets/sensex-nifty50-today-stock-market-live-updates-17th-august-2026/article71354693.ece: [
+  {
+    "origin": "array",
+    "code": "too_big",
+    "maximum": 20,
+    "inclusive": true,
+    "path": [
+      "mentionedCompanies"
+    ],
+    "message": "Too big: expected array to have <=20 items"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/markets/q1-results-today-highlights-ashok-leylad-nmdc-alkem-lab-bharat-dynamics-voltas-3m-india-cochin-shipyard-physicswallah-cholamandalam-fin-ptc-ind-natco-pharma-tmpv-results-14-august-2026/article71340415.ece: [
+  {
+    "origin": "array",
+    "code": "too_big",
+    "maximum": 20,
+    "inclusive": true,
+    "path": [
+      "mentionedCompanies"
+    ],
+    "message": "Too big: expected array to have <=20 items"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/markets/q1-results-today-live-updates-solar-ind-tmpv-lg-electronics-max-healthcare-gic-godrej-ind-jubilant-foodworks-amber-enterprises-brigade-jsw-cement-honasa-consumer-tmcv-hal-results-13-august-2026/article71335955.ece: [
+  {
+    "origin": "string",
+    "code": "too_big",
+    "maximum": 280,
+    "inclusive": true,
+    "path": [
+      "sentimentReason"
+    ],
+    "message": "Too big: expected string to have <=280 characters"
+  },
+  {
+    "origin": "array",
+    "code": "too_big",
+    "maximum": 20,
+    "inclusive": true,
+    "path": [
+      "mentionedCompanies"
+    ],
+    "message": "Too big: expected array to have <=20 items"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/markets/sensex-nifty50-today-stock-market-live-updates-13th-august-2026/article71337670.ece: [
+  {
+    "origin": "array",
+    "code": "too_big",
+    "maximum": 20,
+    "inclusive": true,
+    "path": [
+      "mentionedCompanies"
+    ],
+    "message": "Too big: expected array to have <=20 items"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/should-you-subscribe-to-dhoot-transmissions-ipo/article71318964.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/what-they-say-on-their-india-plans/article71263174.ece: 429 We're experiencing high traffic right now! Please try again soon.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-july-19-2026/article71237654.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/5000-crore-cube-highways-invit-public-issue-should-you-subscribe-or-avoid/article71234677.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-july-26-2026/article71265950.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/gland-pharma-what-should-you-do/article71202590.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/what-they-say-on-their-india-plans/article71234370.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/this-luxury-hotel-stock-hasnt-moved-much-from-its-ipo-should-you-buy/article71178480.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-july-5-2026/article71182760.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/what-should-investors-do-about-tenneco-clean-air-after-its-post-ipo-rally/article71151626.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-june-21-2026/article71125716.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/shyam-metalics-what-should-investors-do/article71123220.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/covers-for-cancer-treatment/article71093930.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/eih-stock-check-in-slowly-after-correction/article71089300.ece: 429 We're experiencing high traffic right now! Please try again soon.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/polycab-india-what-should-investors-do/article71090013.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-june-14-2026/article71097330.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-june-7-2026/article71067012.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/medanta-stock-what-should-investors-do/article71007329.ece: 429 We're experiencing high traffic right now! Please try again soon.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/emami-stock-buy-near-52-week-low-valuation-recovery-case/article71038207.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-may-24-2026/article71011541.ece: 429 We're experiencing high traffic right now! Please try again soon.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/who-am-i-may-17-2026/article70986876.ece: Connection error.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/srf-on-the-road-to-recovery/article70982049.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+RSS item failed: https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-august-11/article71328052.ece VersionError: No matching document found for id "6a82f0734d99fc3a42b187b1" version 1 modifiedPaths "sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 2)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11) {
+  version: 1,
+  modifiedPaths: [
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+RSS item failed: https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-30/article71281903.ece VersionError: No matching document found for id "6a82f0754d99fc3a42b187cc" version 1 modifiedPaths "sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 1)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11) {
+  version: 1,
+  modifiedPaths: [
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+BSE calendar range failed: 19/01/2027 to 13/02/2027 Parse Error: Unexpected whitespace after header value
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/news-analysis/what-the-rise-of-q-commerce-means-for-indias-retail-future/article69866584.ece: [
+  {
+    "origin": "string",
+    "code": "too_big",
+    "maximum": 280,
+    "inclusive": true,
+    "path": [
+      "sentimentReason"
+    ],
+    "message": "Too big: expected string to have <=280 characters"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/oracle-buys-the-future-infosys-buys-back-the-past/article70040937.ece: [
+  {
+    "origin": "string",
+    "code": "too_big",
+    "maximum": 280,
+    "inclusive": true,
+    "path": [
+      "sentimentReason"
+    ],
+    "message": "Too big: expected string to have <=280 characters"
+  }
+]
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-23/article71253271.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-crisil-4496-buy/article71253268.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-rain-industries-223-buy/article71249205.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-home-first-finance-company-india-1271-buy/article71245011.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-17/article71229822.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-21/article71245024.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-caplin-point-laboratories-2658-buy/article71221000.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-16/article71225344.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-14/article71217325.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-08/article71193637.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-09/article71197962.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-aditya-birla-capital-38550-buy/article71197946.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-adani-energy-solutions155650/article71174164.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-glenmark-pharmaceuticals-2270-buy/article71189112.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-7-2026-intraday-supports-resistances-for-nifty50-stocks/article71189355.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+AI article analysis failed; saved fallback sentiment for https://www.thehindubusinessline.com/portfolio/technical-analysis/stock-to-buy-today-greaves-cotton-220-buy/article71165603.ece: 429 Tokens per minute limit exceeded - too many tokens processed.
+RSS item failed: https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-july-02/article71169899.ece VersionError: No matching document found for id "6a82f07c4d99fc3a42b1884a" version 1 modifiedPaths "sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 1)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11) {
+  version: 1,
+  modifiedPaths: [
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+RSS item failed: https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-june-19/article71117826.ece VersionError: No matching document found for id "6a82f07e4d99fc3a42b18866" version 1 modifiedPaths "sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 3)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11) {
+  version: 1,
+  modifiedPaths: [
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+RSS item failed: https://www.thehindubusinessline.com/portfolio/day-trading-guide/day-trading-guide-for-june-23/article71132931.ece VersionError: No matching document found for id "6a82f07e4d99fc3a42b18868" version 1 modifiedPaths "sentimentLabel, sentimentScore, sentimentConfidence, sentimentReason, sentimentMethod, storyKey, storySummary, mentionedStocks, analyzedAt, processed"
+    at generateVersionError (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:566:10)
+    at model.save (E:\DEVELOPMENT\WEBDEV\MarketLens\server\node_modules\mongoose\lib\model.js:624:28)
+    at saveFallbackSentiment (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:74:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async processArticle (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:115:5)
+    at async <anonymous> (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:159:31)
+    at async Promise.all (index 2)
+    at async runMarketNewsScan (E:\DEVELOPMENT\WEBDEV\MarketLens\server\src\services\rss\rss.service.ts:141:11) {
+  version: 1,
+  modifiedPaths: [
+    'sentimentLabel',
+    'sentimentScore',
+    'sentimentConfidence',
+    'sentimentReason',
+    'sentimentMethod',
+    'storyKey',
+    'storySummary',
+    'mentionedStocks',
+    'analyzedAt',
+    'processed'
+  ]
+}
+AI article analysis failed; saved fallback sentiment for https://www.livemint.com/market/steel-pipe-stocks-west-asia-oil-gas-pipeline-demand-welspun-corp-jindal-saw-man-industries-ratnamani-11786944806720.html: [
+  {
+    "origin": "string",
+    "code": "too_big",
+    "maximum": 280,
+    "inclusive": true,
+    "path": [
+      "sentimentReason"
+    ],
+    "message": "Too big: expected string to have <=280 characters"
+  }
+]

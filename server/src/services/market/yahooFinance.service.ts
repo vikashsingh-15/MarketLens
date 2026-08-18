@@ -3,14 +3,14 @@ import type { IStock } from '../../models/Stock.js';
 import { databaseFirstMarketData } from './marketDataCache.service.js';
 import { textExplicitlyMentionsStock } from '../stock/normalization.service.js';
 
-const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
+export const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 const QUOTE_MAX_STALE_MS = 24 * 60 * 60 * 1000;
 const FUNDAMENTAL_MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const STOCK_NEWS_CACHE_MS = 15 * 60 * 1000;
 
 const numberOrNull = (value: number | undefined) => Number.isFinite(value) ? value! : null;
 
-const yahooCandidates = (stock: Pick<IStock, 'symbol' | 'exchange'>) => {
+export const yahooCandidates = (stock: Pick<IStock, 'symbol' | 'exchange'>) => {
   const symbol = stock.symbol.toUpperCase();
   if (symbol.endsWith('.NS') || symbol.endsWith('.BO')) return [symbol];
   return stock.exchange.toUpperCase() === 'BSE' ? [`${symbol}.BO`, `${symbol}.NS`] : [`${symbol}.NS`, `${symbol}.BO`];
@@ -90,6 +90,11 @@ export async function getCoreMarketData(stock: Pick<IStock, 'symbol' | 'exchange
     const rangePositionPercent = currentPrice != null && low != null && high != null && high > low
       ? Math.max(0, Math.min(100, (currentPrice - low) / (high - low) * 100))
       : null;
+    const dayHigh = price?.regularMarketDayHigh;
+    const dayLow = price?.regularMarketDayLow;
+    const dayRangePositionPercent = currentPrice != null && dayLow != null && dayHigh != null && dayHigh > dayLow
+      ? Math.max(0, Math.min(100, (currentPrice - dayLow) / (dayHigh - dayLow) * 100))
+      : null;
     return {
       source: 'Yahoo Finance' as const, yahooSymbol, updatedAt: new Date().toISOString(),
       marketTime: price?.regularMarketTime?.toISOString() || null,
@@ -98,6 +103,8 @@ export async function getCoreMarketData(stock: Pick<IStock, 'symbol' | 'exchange
       previousClose: numberOrNull(price?.regularMarketPreviousClose ?? summary?.previousClose),
       change: numberOrNull(price?.regularMarketChange), changePercent: numberOrNull(price?.regularMarketChangePercent),
       fiftyTwoWeekLow: numberOrNull(low), fiftyTwoWeekHigh: numberOrNull(high), rangePositionPercent,
+      dayHigh: numberOrNull(dayHigh), dayLow: numberOrNull(dayLow), dayRangePositionPercent,
+      volume: numberOrNull(price?.regularMarketVolume), averageVolume: numberOrNull(summary?.averageVolume),
       trailingPE: numberOrNull(summary?.trailingPE), marketCap: numberOrNull(summary?.marketCap ?? price?.marketCap),
     };
   }, QUOTE_MAX_STALE_MS);

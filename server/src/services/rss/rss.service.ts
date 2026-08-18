@@ -17,14 +17,95 @@ const parser = new Parser();
 const RSS_ITEM_CONCURRENCY = 4;
 const MAX_AI_ANALYSES_PER_RUN = 100;
 const FALLBACK_RETRY_MS = 60 * 60 * 1000;
-let activeMarketNewsScan: Promise<MarketNewsSummary> | null = null;
+let activeNewsScan: Promise<MarketNewsSummary> | null = null;
+let activeRecommendationScan: Promise<MarketNewsSummary> | null = null;
 
 type ProcessingOutcome = 'recommendation-created' | 'recommendation-duplicate' | 'normalization-missed' | 'not-a-recommendation' | 'sentiment-fallback' | 'sentiment-provisional';
-type MarketNewsSummary = {
+export type MarketNewsSummary = {
   publishers: number; feedsAttempted: number; feedsCompleted: number; feedItems: number; webItems: number;
   articlesAdded: number; articlesRetried: number; sentimentAnalyzed: number; sentimentFallbacks: number;
   stocksMentioned: number; recommendationsCreated: number; duplicates: number; normalizationMisses: number; errors: number;
 };
+
+export type MarketScanKind = 'news' | 'recommendations';
+export type MarketScanStatus = {
+  state: 'idle' | 'running' | 'succeeded' | 'failed';
+  startedAt: string | null;
+  completedAt: string | null;
+  result: MarketNewsSummary | null;
+  error: string | null;
+};
+
+const initialScanStatus = (): MarketScanStatus => ({ state: 'idle', startedAt: null, completedAt: null, result: null, error: null });
+const scanStatuses: Record<MarketScanKind, MarketScanStatus> = {
+  news: initialScanStatus(),
+  recommendations: initialScanStatus(),
+};
+
+const emptySummary = (publishers: number): MarketNewsSummary => ({
+  publishers, feedsAttempted: 0, feedsCompleted: 0, feedItems: 0, webItems: 0,
+  articlesAdded: 0, articlesRetried: 0, sentimentAnalyzed: 0, sentimentFallbacks: 0,
+  stocksMentioned: 0, recommendationsCreated: 0, duplicates: 0, normalizationMisses: 0, errors: 0,
+});
+
+async function processInBatches<T>(items: T[], batchSize: number, processItem: (item: T) => Promise<void>) {
+  for (let offset = 0; offset < items.length; offset += batchSize) {
+    await Promise.all(items.slice(offset, offset + batchSize).map(processItem));
+  }
+}
+
+const mergeSummaries = (left: MarketNewsSummary, right: MarketNewsSummary): MarketNewsSummary => ({
+  publishers: Math.max(left.publishers, right.publishers),
+  feedsAttempted: left.feedsAttempted + right.feedsAttempted,
+  feedsCompleted: left.feedsCompleted + right.feedsCompleted,
+  feedItems: left.feedItems + right.feedItems,
+  webItems: left.webItems + right.webItems,
+  articlesAdded: left.articlesAdded + right.articlesAdded,
+  articlesRetried: left.articlesRetried + right.articlesRetried,
+  sentimentAnalyzed: left.sentimentAnalyzed + right.sentimentAnalyzed,
+  sentimentFallbacks: left.sentimentFallbacks + right.sentimentFallbacks,
+  stocksMentioned: left.stocksMentioned + right.stocksMentioned,
+  recommendationsCreated: left.recommendationsCreated + right.recommendationsCreated,
+  duplicates: left.duplicates + right.duplicates,
+  normalizationMisses: left.normalizationMisses + right.normalizationMisses,
+  errors: left.errors + right.errors,
+});
+
+function trackedScan(kind: MarketScanKind, runner: () => Promise<MarketNewsSummary>) {
+  const active = kind === 'news' ? activeNewsScan : activeRecommendationScan;
+  if (active) return active;
+
+  scanStatuses[kind] = { state: 'running', startedAt: new Date().toISOString(), completedAt: null, result: null, error: null };
+  const task = runner()
+    .then((result) => {
+      scanStatuses[kind] = { ...scanStatuses[kind], state: 'succeeded', completedAt: new Date().toISOString(), result, error: null };
+      return result;
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Unknown refresh error';
+      scanStatuses[kind] = { ...scanStatuses[kind], state: 'failed', completedAt: new Date().toISOString(), result: null, error: message };
+      throw error;
+    })
+    .finally(() => {
+      if (kind === 'news') activeNewsScan = null;
+      else activeRecommendationScan = null;
+    });
+
+  if (kind === 'news') activeNewsScan = task;
+  else activeRecommendationScan = task;
+  return task;
+}
+
+export function getMarketScanStatuses() {
+  return { news: { ...scanStatuses.news }, recommendations: { ...scanStatuses.recommendations } };
+}
+
+export function startMarketScan(kind: MarketScanKind) {
+  const alreadyRunning = Boolean(kind === 'news' ? activeNewsScan : activeRecommendationScan);
+  const task = kind === 'news' ? fetchNewsUpdates() : fetchRecommendationUpdates();
+  void task.catch(() => undefined);
+  return { started: !alreadyRunning, status: { ...scanStatuses[kind] } };
+}
 
 async function markStructuredRecommendationNews(article: InstanceType<typeof Article>, stockId: Types.ObjectId, recommendation: 'BUY' | 'HOLD' | 'SELL', targetPrice: number, brokerName: string) {
   const sentimentLabel = recommendation === 'BUY' ? 'BULLISH' : recommendation === 'SELL' ? 'BEARISH' : 'NEUTRAL';
@@ -119,14 +200,23 @@ async function processArticle(article: InstanceType<typeof Article>, useAi = tru
 }
 
 export async function fetchMarketNews() {
-  if (activeMarketNewsScan) return activeMarketNewsScan;
-  activeMarketNewsScan = runMarketNewsScan().finally(() => { activeMarketNewsScan = null; });
-  return activeMarketNewsScan;
+  const [news, recommendations] = await Promise.all([fetchNewsUpdates(), fetchRecommendationUpdates()]);
+  const summary = mergeSummaries(news, recommendations);
+  console.log('Combined market ingestion summary:', summary);
+  return summary;
 }
 
-async function runMarketNewsScan(): Promise<MarketNewsSummary> {
+export function fetchNewsUpdates() {
+  return trackedScan('news', runNewsScan);
+}
+
+export function fetchRecommendationUpdates() {
+  return trackedScan('recommendations', runRecommendationScan);
+}
+
+async function runNewsScan(): Promise<MarketNewsSummary> {
   const publishers = await Publisher.find({ enabled: true });
-  const summary: MarketNewsSummary = { publishers: publishers.length, feedsAttempted: 0, feedsCompleted: 0, feedItems: 0, webItems: 0, articlesAdded: 0, articlesRetried: 0, sentimentAnalyzed: 0, sentimentFallbacks: 0, stocksMentioned: 0, recommendationsCreated: 0, duplicates: 0, normalizationMisses: 0, errors: 0 };
+  const summary = emptySummary(publishers.length);
   let aiAnalysesUsed = 0;
   if (!publishers.length) console.warn('No enabled RSS publishers found. Run npm run init:data first.');
   for (const publisher of publishers) {
@@ -170,13 +260,21 @@ async function runMarketNewsScan(): Promise<MarketNewsSummary> {
       } catch (error) { summary.errors++; console.error(`RSS feed failed: ${publisher.name} (${feedUrl})`, error); }
     }
   }
+  console.log('Market news ingestion summary:', summary);
+  return summary;
+}
+
+async function runRecommendationScan(): Promise<MarketNewsSummary> {
+  const publishers = await Publisher.find({ enabled: true, name: { $in: ['ET Markets', 'Moneycontrol', 'Trendlyne'] } });
+  const summary = emptySummary(publishers.length);
+  if (!publishers.length) console.warn('No enabled recommendation publishers found. Run npm run init:data first.');
   const etMarkets = publishers.find((publisher) => publisher.name === 'ET Markets');
   if (etMarkets) await scrapeEtMarketsRecommendations(etMarkets, summary);
   const moneycontrol = publishers.find((publisher) => publisher.name === 'Moneycontrol');
-  const moneycontrolSymbols = moneycontrol ? await scrapeMoneycontrolStockIdeas(moneycontrol, summary) : [];
+  if (moneycontrol) await scrapeMoneycontrolStockIdeas(moneycontrol, summary);
   const trendlyne = publishers.find((publisher) => publisher.name === 'Trendlyne');
-  if (trendlyne) await scrapeTrendlyneRecommendations(trendlyne, summary, moneycontrolSymbols);
-  console.log('RSS ingestion summary:', summary);
+  if (trendlyne) await scrapeTrendlyneRecommendations(trendlyne, summary);
+  console.log('Recommendation ingestion summary:', summary);
   return summary;
 }
 
@@ -215,7 +313,7 @@ async function scrapeMoneycontrolStockIdeas(publisher: InstanceType<typeof Publi
   }
 
   console.log(`Moneycontrol web scraper: discovered ${discovered.size} recommendation links`);
-  for (const [url, title] of [...discovered].slice(0, 50)) {
+  await processInBatches([...discovered].slice(0, 50), 6, async ([url, title]) => {
     summary.webItems++;
     try {
       let article = await Article.findOne({ url });
@@ -232,10 +330,10 @@ async function scrapeMoneycontrolStockIdeas(publisher: InstanceType<typeof Publi
           article.processed = true;
           await markStructuredRecommendationNews(article, stock._id, titleRecommendation.recommendation, titleRecommendation.targetPrice, broker.name);
           if (result.created) summary.recommendationsCreated++; else summary.duplicates++;
-          continue;
+          return;
         }
       }
-      if (article.processed) continue;
+      if (article.processed) return;
       summary.articlesRetried++;
       const outcome = await processArticle(article);
       if (outcome === 'recommendation-created') summary.recommendationsCreated++;
@@ -243,7 +341,7 @@ async function scrapeMoneycontrolStockIdeas(publisher: InstanceType<typeof Publi
       if (outcome === 'normalization-missed') summary.normalizationMisses++;
       if (outcome === 'sentiment-fallback') summary.errors++;
     } catch (error) { summary.errors++; console.error(`Moneycontrol recommendation failed: ${url}`, error); }
-  }
+  });
   return [...resolvedSymbols];
 }
 
@@ -300,11 +398,11 @@ async function scrapeEtMarketsRecommendations(publisher: InstanceType<typeof Pub
     });
 
     console.log(`ET Markets recommendations scraper: discovered ${rows.length} structured recommendations`);
-    for (const row of rows.slice(0, 30)) {
+    await processInBatches(rows.slice(0, 30), 6, async (row) => {
       summary.webItems++;
       try {
         const [stock, broker] = await Promise.all([resolveStock(null, row.stock), resolveBroker(row.broker)]);
-        if (!stock || !broker) { summary.normalizationMisses++; continue; }
+        if (!stock || !broker) { summary.normalizationMisses++; return; }
         const parsedDate = new Date(row.date);
         const recommendationDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
         let article = await Article.findOne({ url: row.url });
@@ -336,7 +434,7 @@ async function scrapeEtMarketsRecommendations(publisher: InstanceType<typeof Pub
         summary.errors++;
         console.error(`ET Markets recommendation failed: ${row.stock}`, error);
       }
-    }
+    });
   } catch (error) {
     summary.errors++;
     console.error(`ET Markets recommendations page could not be scraped (${requestErrorMessage(error)})`);
@@ -373,60 +471,23 @@ function parseTrendlyneRows(html: string, sourcePageUrl: string, fragment = fals
   return rows;
 }
 
-async function discoverTrendlyneStockRows(symbols: string[], listingUrl: string, cookie: string) {
-  const rows: StructuredRecommendation[] = [];
-  const headers = {
-    'User-Agent': 'Mozilla/5.0 (compatible; MarketLens/1.0; +http://localhost)',
-    'Accept-Language': 'en-IN,en;q=0.9',
-    'X-Requested-With': 'XMLHttpRequest',
-    Referer: listingUrl,
-    Cookie: cookie,
-  };
-  for (let index = 0; index < symbols.length; index += 4) {
-    const batch = await Promise.all(symbols.slice(index, index + 4).map(async (symbol) => {
-      try {
-        const { data: searchResults } = await axios.get<unknown>('https://trendlyne.com/research-reports/search/', {
-          timeout: 15000, headers, params: { term: symbol },
-        });
-        if (!Array.isArray(searchResults)) return [];
-        const match = searchResults.find((item): item is { id: string; nexturl: string } => (
-          typeof item === 'object' && item !== null
-          && String((item as { id?: unknown }).id || '').toUpperCase() === symbol.toUpperCase()
-          && typeof (item as { nexturl?: unknown }).nexturl === 'string'
-        ));
-        if (!match) return [];
-        const { data } = await axios.get<string>(match.nexturl, { timeout: 15000, headers });
-        return parseTrendlyneRows(data, match.nexturl, true);
-      } catch (error) {
-        console.warn(`Trendlyne stock page could not be scraped: ${symbol} (${requestErrorMessage(error)})`);
-        return [];
-      }
-    }));
-    rows.push(...batch.flat());
-  }
-  return rows;
-}
-
 async function scrapeTrendlyneRecommendations(publisher: InstanceType<typeof Publisher>, summary: {
   webItems: number; articlesAdded: number; recommendationsCreated: number;
   duplicates: number; normalizationMisses: number; errors: number;
-}, relatedSymbols: string[]) {
+}) {
   const listingUrl = publisher.webUrls[0] || 'https://trendlyne.com/research-reports/all/';
   try {
     const response = await axios.get<string>(listingUrl, { timeout: 15000, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MarketLens/1.0; +http://localhost)', 'Accept-Language': 'en-IN,en;q=0.9' } });
-    const latestRows = parseTrendlyneRows(response.data, listingUrl);
-    const cookie = (response.headers['set-cookie'] || []).map((value) => value.split(';')[0]).join('; ');
-    const stockRows = await discoverTrendlyneStockRows([...new Set(relatedSymbols)].slice(0, 25), listingUrl, cookie);
-    const rows = [...new Map([...latestRows, ...stockRows].map((row) => [
+    const rows = [...new Map(parseTrendlyneRows(response.data, listingUrl).map((row) => [
       `${row.date}|${row.stock}|${row.broker}|${row.recommendation}|${row.target}`.toUpperCase(), row,
     ])).values()];
 
-    console.log(`Trendlyne web scraper: discovered ${latestRows.length} latest and ${stockRows.length} stock-specific recommendations (${rows.length} unique)`);
-    for (const row of rows) {
+    console.log(`Trendlyne web scraper: discovered ${rows.length} current recommendations`);
+    await processInBatches(rows, 6, async (row) => {
       summary.webItems++;
       try {
         const [stock, broker] = await Promise.all([resolveStock(null, row.stock), resolveBroker(row.broker)]);
-        if (!stock || !broker) { summary.normalizationMisses++; continue; }
+        if (!stock || !broker) { summary.normalizationMisses++; return; }
         const recommendationDate = Number.isNaN(new Date(row.date).getTime()) ? new Date() : new Date(row.date);
         let article = await Article.findOne({ url: row.url });
         if (!article) {
@@ -438,6 +499,6 @@ async function scrapeTrendlyneRecommendations(publisher: InstanceType<typeof Pub
         await markStructuredRecommendationNews(article, stock._id, row.recommendation, row.target, broker.name);
         if (result.created) summary.recommendationsCreated++; else summary.duplicates++;
       } catch (error) { summary.errors++; console.error(`Trendlyne recommendation failed: ${row.stock}`, error); }
-    }
+    });
   } catch (error) { summary.errors++; console.error(`Trendlyne listing could not be scraped (${requestErrorMessage(error)})`); }
 }

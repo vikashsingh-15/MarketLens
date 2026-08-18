@@ -102,7 +102,7 @@ Client (`client/.env`):
 VITE_API_URL=http://localhost:8000/api
 ```
 
-`RSS_RUN_ON_STARTUP=true` queues an ingestion pass whenever the backend starts. `RSS_DEV_INTERVAL=true` additionally runs it every 30 minutes. The weekday 6:30 AM Asia/Kolkata schedule always remains active.
+`RSS_RUN_ON_STARTUP=true` queues an ingestion pass whenever the backend starts. Agenda also runs market-news and recommendation collection every 15 minutes while the backend is online. Corporate-calendar and NSE stock-master jobs have separate weekday schedules in `server/src/config/agenda.ts`.
 
 ## Google OAuth setup
 
@@ -135,6 +135,8 @@ Agenda registers one job named `fetch-market-news`:
 
 Feed, page-fetch, Cerebras, and individual article failures are logged without stopping other sources. Publishers are maintained through reference configuration or MongoDB; there is intentionally no admin UI. Run `npm run ingest` for an immediate collection pass, or let Agenda run on schedule.
 
+Dashboard refreshes are intentionally split. Recommendation panels scan only the current ET Markets, Moneycontrol, and Trendlyne listings; news panels run the RSS/AI pipeline; Focus for Today runs the calendar sources. Each manual request returns immediately and exposes background progress through `/api/dashboard/refresh/status`. A recommendation keeps the broker report's publication date, so a successful refresh does not change an older call to today's date when no newer validated call exists.
+
 ## Deduplication and analytics
 
 Every record gets a unique key in this shape:
@@ -160,6 +162,11 @@ Only health and authentication entry routes are public. Application routes requi
 | POST | `/api/auth/logout` | End session |
 | GET | `/api/dashboard` | Summary, hot stocks, strong buys, latest calls |
 | GET | `/api/dashboard/hot-stocks` | All stocks ranked by unique brokers |
+| GET | `/api/dashboard/refresh/status` | Background recommendation, news, and calendar refresh status |
+| POST | `/api/dashboard/refresh/recommendations` | Start current broker-listing refresh |
+| POST | `/api/dashboard/refresh/news` | Start RSS and news-analysis refresh |
+| POST | `/api/dashboard/refresh/calendar` | Start Focus calendar refresh |
+| POST | `/api/dashboard/refresh/all` | Start every dashboard refresh in parallel |
 | GET | `/api/stocks` | List stocks |
 | GET | `/api/stocks/search?q=tcs` | Search stock names, symbols, aliases |
 | GET | `/api/stocks/data-health` | Stock-master freshness, inactive symbols, provider errors, and candle-history gaps |

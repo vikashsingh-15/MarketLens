@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { CorporateEvent, corporateEventTypes } from '../models/CorporateEvent.js';
 import { Stock } from '../models/Stock.js';
-import { syncBseCalendar } from '../services/calendar/bseCalendar.service.js';
+import { runCalendarRefresh } from '../services/calendar/calendarRefresh.service.js';
 import { getRecommendationDateRange, parseIstDateOnly } from '../utils/recommendationDate.js';
 
 const readLimit = (value: unknown, fallback: number, maximum: number) => {
@@ -16,6 +16,8 @@ export async function listCalendarEvents(req: Request, res: Response) {
   if (range) filter.eventDate = range;
   const eventType = String(req.query.type || '').toUpperCase();
   if (corporateEventTypes.includes(eventType as (typeof corporateEventTypes)[number])) filter.eventTypes = eventType;
+  const source = String(req.query.source || '').toUpperCase();
+  if (source === 'BSE' || source === 'YAHOO' || source === 'NSE') filter.source = source;
   if (req.query.stock) {
     const symbol = String(req.query.stock).toUpperCase();
     const stock = await Stock.findOne({ symbol }).select('_id').lean();
@@ -53,6 +55,5 @@ export async function focusEvents(req: Request, res: Response) {
 }
 
 export async function refreshCalendar(_req: Request, res: Response) {
-  const summary = await syncBseCalendar();
-  res.json({ message: 'BSE corporate calendar sync completed', summary });
+  res.json(await runCalendarRefresh());
 }

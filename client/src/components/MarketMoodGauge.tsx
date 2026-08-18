@@ -1,13 +1,27 @@
-import { Activity } from 'lucide-react';
+import { Activity, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Analytics, MarketMood } from '../types';
 import { RecommendationBadge } from './RecommendationBadge';
 
-export function MarketMoodGauge({ mood, hotStocks }: { mood: MarketMood; hotStocks: Analytics[] }) {
+type MarketMoodGaugeProps = {
+  mood: MarketMood;
+  hotStocks: Analytics[];
+  latestRecommendationDate: string | null;
+  onRefreshMood: () => void;
+  onRefreshHotStocks: () => void;
+  refreshingMood: boolean;
+  refreshingHotStocks: boolean;
+};
+
+const sourceDate = (value: string | null) => value
+  ? new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  : 'none yet';
+
+export function MarketMoodGauge({ mood, hotStocks, latestRecommendationDate, onRefreshMood, onRefreshHotStocks, refreshingMood, refreshingHotStocks }: MarketMoodGaugeProps) {
   const index = Math.max(0, Math.min(100, mood.index));
   const angle = index * 1.8 - 180;
   return <section className="panel mood-panel">
-    <div className="panel-heading"><div><h2>Market Mood Index</h2><p>Recency-weighted sentiment across the last {mood.windowHours || 24} hours</p></div><Activity size={19}/></div>
+    <div className="panel-heading"><div><h2>Market Mood Index</h2><p>Recency-weighted sentiment across the last {mood.windowHours || 24} hours</p></div><div className="panel-actions"><button type="button" className="panel-refresh-button" onClick={onRefreshMood} disabled={refreshingMood}><RefreshCw size={13} className={refreshingMood ? 'spin' : ''}/>{refreshingMood ? 'Updating…' : 'Refresh'}</button><Activity size={19}/></div></div>
     <div className="mood-content">
       <div className="mood-gauge" aria-label={`Market mood ${mood.label}, index ${index} out of 100`}>
         <div className="mood-arc"><span className="mood-needle" style={{ transform: `rotate(${angle}deg)` }}/><i/></div>
@@ -23,8 +37,8 @@ export function MarketMoodGauge({ mood, hotStocks }: { mood: MarketMood; hotStoc
     </div>
     <div className="mood-hot-stocks">
       <div className="mood-hot-heading">
-        <div><strong>Hot Stock Recommendations</strong><small>Most widely covered by unique brokers</small></div>
-        <Link to="/hot-stocks">View all →</Link>
+        <div><strong>Hot Stock Recommendations</strong><small>Most widely covered by unique brokers · Calls through {sourceDate(latestRecommendationDate)}</small></div>
+        <div className="panel-actions"><button type="button" className="panel-refresh-button" onClick={onRefreshHotStocks} disabled={refreshingHotStocks}><RefreshCw size={13} className={refreshingHotStocks ? 'spin' : ''}/>{refreshingHotStocks ? 'Updating…' : 'Refresh'}</button><Link to="/hot-stocks">View all →</Link></div>
       </div>
       {hotStocks.length ? <div className="mood-hot-list">
         {hotStocks.slice(0, 10).map((item, index) => <Link to={`/stocks/${item.stock.symbol}`} key={item.stock.symbol}>
