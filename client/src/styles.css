@@ -376,3 +376,11 @@ html[data-theme='dark'] .login-card small{color:#74857d}
 html[data-theme='dark'] .logo-large{background:#1d2b24;color:#3ecb92}
 html[data-theme='dark'] .theme-toggle{background:#1d2b24;border-color:#2c3d34;color:#a9bbb3}
 html[data-theme='dark'] .theme-toggle:hover{border-color:#3d6a55;background:#234a3a;color:#d9e4de}
+
+/* Keep the paired dashboard panels visually continuous when Hot Stocks is taller than Market News. */
+.market-intelligence-grid{align-items:stretch}
+.market-intelligence-grid>.panel{height:100%}
+.market-news-panel{display:flex;flex-direction:column}
+.market-news-panel .market-news-columns{flex:1}
+.market-news-panel .news-tone-column{display:flex;flex-direction:column}
+.market-news-panel .market-news-list{flex:1}
