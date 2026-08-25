@@ -130,13 +130,27 @@ export function DashboardPage() {
 
   if (!data) return <Loading/>;
   const latestCallDate = sourceDate(data.freshness.latestRecommendationDate);
+  const recommendationListUrl = (recommendation?: 'BUY' | 'SELL', todayOnly = false) => {
+    const params = new URLSearchParams();
+    const range = todayOnly ? { from: dateInputValue(new Date()), to: dateInputValue(new Date()) } : dateRange;
+    if (range.from) params.set('from', range.from);
+    if (range.to) params.set('to', range.to);
+    if (recommendation) params.set('recommendation', recommendation);
+    const query = params.toString();
+    return `/recommendations${query ? `?${query}` : ''}`;
+  };
   return <>
     <div className="page-heading"><div><p className="eyebrow">Market overview</p><h1>Dashboard</h1><p>Validated broker recommendations extracted from financial publishers.</p></div><button className="sync-button" onClick={() => void startRefresh('all')} disabled={refreshingSections.length > 0}><RefreshCw size={16} className={refreshingSections.length ? 'spin' : ''}/>{refreshingSections.length ? 'Refreshing selected sections…' : 'Refresh all sections'}</button></div>
     <DateRangeFilter value={dateRange} onChange={setDateRange}/>
     <div className="data-freshness"><strong>Latest publisher call: {latestCallDate}</strong><span>Recommendation dates come from the broker report. Refreshing does not change an older call to today unless a publisher releases a newer validated recommendation.</span></div>
     {syncMessage && <div className="sync-status success">{syncMessage}</div>}
     {syncError && <div className="sync-status error">{syncError}</div>}
-    <div className="stats-grid"><StatCard label="Recommendations Today" value={data.summary.recommendationsToday} icon={BarChart3}/><StatCard label="Stocks Covered" value={data.summary.stocksCovered} icon={Building2} tone="violet"/><StatCard label="Buy Recommendations" value={data.summary.buyRecommendations} icon={ShoppingCart} tone="green"/><StatCard label="Sell Recommendations" value={data.summary.sellRecommendations} icon={TrendingDown} tone="red"/></div>
+    <div className="stats-grid">
+      <StatCard label="Recommendations Today" value={data.summary.recommendationsToday} icon={BarChart3} to={recommendationListUrl(undefined, true)}/>
+      <StatCard label="Stocks Covered" value={data.summary.stocksCovered} icon={Building2} tone="violet" to="/stocks"/>
+      <StatCard label="Buy Recommendations" value={data.summary.buyRecommendations} icon={ShoppingCart} tone="green" to={recommendationListUrl('BUY')}/>
+      <StatCard label="Sell Recommendations" value={data.summary.sellRecommendations} icon={TrendingDown} tone="red" to={recommendationListUrl('SELL')}/>
+    </div>
     <div className="market-intelligence-grid"><MarketMoodGauge mood={data.marketMood} hotStocks={data.hotStocks.slice(0, 10)} latestRecommendationDate={data.freshness.latestRecommendationDate} onRefreshMood={() => void startRefresh('mood')} onRefreshHotStocks={() => void startRefresh('hot')} refreshingMood={isRefreshing('mood')} refreshingHotStocks={isRefreshing('hot')}/><MarketNewsHighlights data={data.marketNews} onRefresh={() => void startRefresh('news')} refreshing={isRefreshing('news')}/></div>
     <div className="dashboard-split"><section className="panel"><div className="panel-heading"><div><h2>Strong Buy Consensus</h2><p>Stocks with at least 60% BUY ratings · Calls through {latestCallDate}</p></div>{refreshButton('strong')}</div>{data.strongBuys.length ? <div className="consensus-list">{data.strongBuys.map((item) => <Link to={`/stocks/${item.stock.symbol}`} key={item.stock.symbol}><span className="ticker-circle">{item.stock.symbol.slice(0, 2)}</span><div><strong>{item.stock.symbol}</strong><small>{item.stock.companyName}</small></div><div className="percent"><strong>{item.buyPercentage}%</strong><small>BUY</small></div></Link>)}</div> : <EmptyState>No BUY consensus is available yet.</EmptyState>}</section>
       <section className="panel latest-panel"><div className="panel-heading"><div><h2>Latest Recommendations</h2><p>Newest validated analyst calls · Latest source date {latestCallDate}</p></div><div className="panel-actions">{refreshButton('latest')}<Link to="/recommendations">View all →</Link></div></div>{data.latest.length ? <RecommendationsTable recommendations={data.latest.slice(0, 5)}/> : <EmptyState>No recommendations have been extracted yet.</EmptyState>}</section></div>
