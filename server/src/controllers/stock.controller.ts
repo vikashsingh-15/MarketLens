@@ -6,6 +6,7 @@ import { getRecommendationDateRange } from '../utils/recommendationDate.js';
 import { addCalendarEventHints, type StockCarrier } from '../services/calendar/eventIndicator.service.js';
 import { getAdvancedMarketData, getCoreMarketData } from '../services/market/yahooFinance.service.js';
 import { getStockNewsSentiment } from '../services/news/newsSentiment.service.js';
+import { getPeerComparison, PeerComparisonInputError, PeerComparisonUnavailableError } from '../services/market/fmpPeerComparison.service.js';
 
 const normalizedSymbol = (value: unknown) => String(value).trim().toUpperCase();
 const activeSymbolQuery = (value: unknown) => {
@@ -71,9 +72,20 @@ export async function stockRecommendations(req: Request, res: Response) {
 
 export async function stockNewsSentiment(req: Request, res: Response) {
   const requestedLimit = Number(req.query.limit);
+
   const result = await getStockNewsSentiment(String(req.params.symbol), Number.isFinite(requestedLimit) ? requestedLimit : 30);
   if (!result) return res.status(404).json({ message: 'Stock not found' });
   res.json(result);
+}
+
+export async function stockPeers(req: Request, res: Response) {
+  try { res.json(await getPeerComparison(String(req.params.ticker))); }
+  catch (error) {
+    if (error instanceof PeerComparisonInputError) return res.status(400).json({ message: error.message });
+    if (error instanceof PeerComparisonUnavailableError) return res.status(502).json({ message: error.message });
+    console.warn('Peer comparison failed:', error);
+    return res.status(502).json({ message: 'Peer comparison is temporarily unavailable.' });
+  }
 }
 
 export async function stockMarketData(req: Request, res: Response) {

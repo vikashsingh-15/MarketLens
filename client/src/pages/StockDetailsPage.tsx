@@ -8,6 +8,7 @@ import { RecommendationBadge } from '../components/RecommendationBadge';
 import { RecommendationsTable } from '../components/RecommendationsTable';
 import { NewsSentimentFeed } from '../components/NewsSentimentFeed';
 import { api, getApiErrorMessage } from '../services/api';
+import { PeerComparisonTable } from '../components/PeerComparisonTable';
 import type { Analytics, QuantSignal, QuantSignalResult, Recommendation, Stock, StockAdvancedMarketData, StockMarketData, StockNewsSentiment, StrategyKey, StrategyScreenResult } from '../types';
 import { formatCurrency } from '../utils/format';
 
@@ -173,6 +174,7 @@ export function StockDetailsPage() {
     </>}
 
     {newsError && <div className="sync-status error">{newsError}</div>}
+    <PeerComparisonTable ticker={data.stock.symbol}/>
     {newsSentiment ? <NewsSentimentFeed data={newsSentiment}/> : !newsError && <section className="panel"><div className="market-data-loading"><span className="spinner"/>Loading ticker news sentiment…</div></section>}
 
     <section className="panel stock-strategy-panel">

@@ -8,12 +8,14 @@ import { addCalendarEventHints, type StockCarrier } from '../services/calendar/e
 import { getMarketMood, getMarketNewsHighlights } from '../services/news/newsSentiment.service.js';
 import { getCalendarRefreshStatus, startCalendarRefresh } from '../services/calendar/calendarRefresh.service.js';
 
+const HOT_STOCK_FRESHNESS_DAYS = 180;
+
 export async function dashboard(req: Request, res: Response) {
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const dateRange = getRecommendationDateRange(req.query);
   const recommendationFilter = dateRange ? { recommendationDate: dateRange } : {};
   const [rawAnalytics, recommendationsToday, stocksCovered, rawLatest, marketMood, marketNews] = await Promise.all([
-    getStockAnalytics(undefined, dateRange), Recommendation.countDocuments({ recommendationDate: { $gte: start } }),
+    getStockAnalytics(undefined, dateRange, { latestPerBroker: true, freshWithinDays: dateRange ? undefined : HOT_STOCK_FRESHNESS_DAYS }), Recommendation.countDocuments({ recommendationDate: { $gte: start } }),
     Stock.countDocuments({ active: { $ne: false } }), Recommendation.find(recommendationFilter).sort({ recommendationDate: -1 }).limit(8).populate('stock broker').populate({ path: 'article', populate: { path: 'publisher' } }).populate({ path: 'articles', populate: { path: 'publisher' } }).lean(),
     getMarketMood(),
     getMarketNewsHighlights(),
@@ -59,7 +61,8 @@ export function refreshMarketNews(req: Request, res: Response) {
 }
 
 export async function hotStocks(req: Request, res: Response) {
-  const analytics = await getStockAnalytics(undefined, getRecommendationDateRange(req.query));
+  const dateRange = getRecommendationDateRange(req.query);
+  const analytics = await getStockAnalytics(undefined, dateRange, { latestPerBroker: true, freshWithinDays: dateRange ? undefined : HOT_STOCK_FRESHNESS_DAYS });
   const marked = await addCalendarEventHints(analytics, req.query.eventDate);
   res.json([...marked].sort((a, b) => b.uniqueBrokerCount - a.uniqueBrokerCount));
 }

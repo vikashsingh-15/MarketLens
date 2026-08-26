@@ -70,3 +70,5 @@ export interface QuantSignalOverview {
   coverage: { scannedStocks: number; totalStocks: number };
   lastUpdated: string | null;
 }
+export interface PeerQuote { symbol: string; price: number | null; pe: number | null; marketCap: number | null; eps: number | null }
+export interface PeerComparison { ticker: string; peers: PeerQuote[]; fetchedAt: string; stale: boolean }

@@ -10,6 +10,7 @@ export const env = {
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
   googleCallbackUrl: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:8000/api/auth/google/callback',
   cerebrasApiKey: process.env.CEREBRAS_API_KEY || '',
+  fmpApiKey: process.env.FMP_API_KEY || '',
   cerebrasModel: process.env.CEREBRAS_MODEL || 'gpt-oss-120b',
   rssDevInterval: process.env.RSS_DEV_INTERVAL === 'true',
   rssRunOnStartup: process.env.RSS_RUN_ON_STARTUP !== 'false',

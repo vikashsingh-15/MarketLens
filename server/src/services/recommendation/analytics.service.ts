@@ -1,4 +1,4 @@
-import type { Types } from 'mongoose';
+﻿import type { Types } from 'mongoose';
 import { Recommendation } from '../../models/Recommendation.js';
 import { Stock } from '../../models/Stock.js';
 import type { RecommendationDateRange } from '../../utils/recommendationDate.js';
@@ -23,9 +23,16 @@ type AnalyticsRecord = {
   broker: Types.ObjectId;
   recommendation: 'BUY' | 'HOLD' | 'SELL';
   targetPrice?: number;
+  recommendationDate: Date;
+  createdAt: Date;
 };
 
-export async function getStockAnalytics(symbols?: string | string[], dateRange?: RecommendationDateRange): Promise<StockAnalytics[]> {
+export type StockAnalyticsOptions = {
+  latestPerBroker?: boolean;
+  freshWithinDays?: number;
+};
+
+export async function getStockAnalytics(symbols?: string | string[], dateRange?: RecommendationDateRange, options: StockAnalyticsOptions = {}): Promise<StockAnalytics[]> {
   const requestedSymbols = symbols
     ? (Array.isArray(symbols) ? symbols : [symbols]).map((symbol) => symbol.toUpperCase())
     : null;
@@ -36,21 +43,30 @@ export async function getStockAnalytics(symbols?: string | string[], dateRange?:
     : null;
   if (requestedStocks?.length === 0) return [];
 
+  const freshAfter = options.freshWithinDays && options.freshWithinDays > 0
+    ? new Date(Date.now() - options.freshWithinDays * 24 * 60 * 60 * 1000)
+    : null;
   const records = await Recommendation.find({
     ...(requestedStocks ? { stock: { $in: requestedStocks.map((stock) => stock._id) } } : {}),
     ...(dateRange ? { recommendationDate: dateRange } : {}),
+    ...(freshAfter ? { recommendationDate: { $gte: freshAfter } } : {}),
   })
-    .select('stock broker recommendation targetPrice')
+    .select('stock broker recommendation targetPrice recommendationDate createdAt')
+    .sort({ recommendationDate: -1, createdAt: -1 })
     .lean() as unknown as AnalyticsRecord[];
   if (!records.length) return [];
 
+  const effectiveRecords = options.latestPerBroker
+    ? records.filter((record, index, all) => all.findIndex((candidate) => String(candidate.stock) === String(record.stock) && String(candidate.broker) === String(record.broker)) === index)
+    : records;
+
   const stocks = requestedStocks || await Stock.find({
-    _id: { $in: [...new Set(records.map((record) => String(record.stock)))] },
+    _id: { $in: [...new Set(effectiveRecords.map((record) => String(record.stock)))] },
   }).select('_id symbol companyName exchange').lean();
   const stockById = new Map(stocks.map((stock) => [String(stock._id), stock as AnalyticsStock]));
   const groups = new Map<string, { stock: AnalyticsStock; recommendations: AnalyticsRecord[] }>();
 
-  for (const item of records) {
+  for (const item of effectiveRecords) {
     const stock = stockById.get(String(item.stock));
     if (!stock) continue;
     const group = groups.get(stock.symbol) || { stock, recommendations: [] };
